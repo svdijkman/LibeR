@@ -11,7 +11,8 @@ class StochasticEtaCollection {
       const Rcpp::NumericVector& initial_sigma,
       const Rcpp::NumericVector& initial_omega, double guard_radius,
       bool fused_values, int native_threads)
-      : n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
+      : subject_lease_(engine_pointer, tape_pointers, subject_data),
+        n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
         n_omega_(n_omega), use_ode_(use_ode), guard_radius_(guard_radius),
         fused_requested_(fused_values),
         native_threads_(std::max(1, native_threads)) {
@@ -24,12 +25,8 @@ class StochasticEtaCollection {
       throw std::invalid_argument(
         "Persistent stochastic subject inputs are inconsistent.");
     }
-    Rcpp::XPtr<ModelEngine> engine(engine_pointer);
+    Rcpp::XPtr<ModelEngine> engine(subject_lease_.engine());
     engine_ = engine.get();
-    retained_engine_ = engine_pointer;
-    retained_subject_data_ = subject_data;
-    R_PreserveObject(retained_engine_);
-    R_PreserveObject(retained_subject_data_);
     domain_ = static_cast<std::size_t>(
       n_theta_ + n_eta_ + n_sigma_ + n_omega_);
     tapes_.reserve(static_cast<std::size_t>(tape_pointers.size()));
@@ -50,13 +47,13 @@ class StochasticEtaCollection {
     const bool fused_model = fused_requested_ && engine_ &&
       use_specialized_advan(*engine_) && !use_ode_;
     for (int subject = 0; subject < tape_pointers.size(); ++subject) {
-      subject_data_.push_back(subject_data[subject]);
-      Rcpp::XPtr<ObjectiveTape> tape(tape_pointers[subject]);
+      subject_data_.push_back(subject_lease_.subjects()[subject]);
+      Rcpp::XPtr<ObjectiveTape> tape(subject_lease_.tapes()[subject]);
       if (tape->domain_names.size() != domain_) {
         throw std::invalid_argument(
           "A persistent stochastic tape has an inconsistent domain.");
       }
-      set_objective_dynamic_input(*tape, subject_data[subject]);
+      set_objective_dynamic_input(*tape, subject_lease_.subjects()[subject]);
       tapes_.push_back(tape.get());
       points_[static_cast<std::size_t>(subject)].assign(domain_, 0.0);
       Vector eta = Vector::Zero(n_eta_);
@@ -64,7 +61,8 @@ class StochasticEtaCollection {
         native_point(initial_parameters, eta);
       if (fused_model) {
         try {
-          const EventDataView source = event_data_view(subject_data[subject]);
+          const EventDataView source = event_data_view(
+            subject_lease_.subjects()[subject]);
           owned_subject_data_[static_cast<std::size_t>(subject)] =
             std::make_shared<const OwnedEventTable>(
               source.parent(), source.start(), source.nrows());
@@ -133,12 +131,9 @@ class StochasticEtaCollection {
 
   ~StochasticEtaCollection() {
     // Join native workers before releasing the engine and owned event tables
-    // they may read during a dispatch.
+    // they may read during a dispatch. subject_lease_ releases borrowed R owners
+    // last, including on exception unwinding during construction.
     subject_pool_.reset();
-    if (retained_engine_ != R_NilValue) R_ReleaseObject(retained_engine_);
-    if (retained_subject_data_ != R_NilValue) {
-      R_ReleaseObject(retained_subject_data_);
-    }
   }
 
   StochasticEtaCollection(const StochasticEtaCollection&) = delete;
@@ -1248,6 +1243,7 @@ class StochasticEtaCollection {
   }
 
  private:
+  RSubjectExecutionLease subject_lease_;
   ModelEngine* engine_ = nullptr;
   int n_theta_ = 0;
   int n_eta_ = 0;
@@ -1256,8 +1252,6 @@ class StochasticEtaCollection {
   std::size_t domain_ = 0U;
   bool use_ode_ = false;
   double guard_radius_ = 0.5;
-  SEXP retained_engine_ = R_NilValue;
-  SEXP retained_subject_data_ = R_NilValue;
   std::vector<SEXP> subject_data_;
   std::vector<std::shared_ptr<const OwnedEventTable>> owned_subject_data_;
   std::vector<ObjectiveTape*> tapes_;

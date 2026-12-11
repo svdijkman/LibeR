@@ -7,6 +7,7 @@
 #include "execution_contract.h"
 #include "population_objective_api.h"
 #include "native_optimizer_api.h"
+#include "r_subject_execution_lease.h"
 #include <LibeRtAD/sparse_hessian.hpp>
 #include <unsupported/Eigen/MatrixFunctions>
 #include <LibeRtAD/program.hpp>

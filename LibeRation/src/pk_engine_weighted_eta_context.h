@@ -10,8 +10,9 @@ class WeightedEtaCollection {
       int n_theta, int n_eta, int n_sigma, int n_omega,
       bool use_ode, bool reduced_population_tape, int native_threads,
       int ode_support_tape_limit)
-      : n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
-        n_omega_(n_omega), retained_subject_data_(subject_data),
+      : subject_lease_(engine_pointer, tape_pointers, subject_data),
+        n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
+        n_omega_(n_omega),
         use_ode_(use_ode),
         native_threads_(std::max(1, native_threads)),
         reduced_requested_(reduced_population_tape),
@@ -24,10 +25,8 @@ class WeightedEtaCollection {
     }
     domain_ = static_cast<std::size_t>(
       n_theta_ + n_eta_ + n_sigma_ + n_omega_);
-    Rcpp::XPtr<ModelEngine> engine(engine_pointer);
+    Rcpp::XPtr<ModelEngine> engine(subject_lease_.engine());
     engine_ = engine.get();
-    retained_engine_ = engine_pointer;
-    R_PreserveObject(retained_engine_);
     tapes_.reserve(static_cast<std::size_t>(tape_pointers.size()));
     subject_data_.reserve(static_cast<std::size_t>(subject_data.size()));
     points_.resize(static_cast<std::size_t>(tape_pointers.size()));
@@ -41,14 +40,14 @@ class WeightedEtaCollection {
     owned_tapes_.resize(static_cast<std::size_t>(tape_pointers.size()));
     std::unordered_set<ObjectiveTape*> unique_tapes;
     for (int subject = 0; subject < tape_pointers.size(); ++subject) {
-      Rcpp::XPtr<ObjectiveTape> tape(tape_pointers[subject]);
+      Rcpp::XPtr<ObjectiveTape> tape(subject_lease_.tapes()[subject]);
       if (tape->domain_names.size() != domain_) {
         throw std::invalid_argument(
           "A persistent weighted-ETA tape has an inconsistent domain.");
       }
       tapes_.push_back(tape.get());
       unique_tapes.insert(tape.get());
-      const SEXP subject_input = subject_data[subject];
+      const SEXP subject_input = subject_lease_.subjects()[subject];
       subject_data_.push_back(subject_input);
       dynamic_values_.push_back(objective_dynamic_values(
         *tape, subject_input));
@@ -66,15 +65,12 @@ class WeightedEtaCollection {
       subject_pool_ = std::make_unique<NativeSubjectPool>(native_threads_);
     }
     if (use_ode_) reduced_requested_ = false;
-    R_PreserveObject(retained_subject_data_);
   }
 
   ~WeightedEtaCollection() {
+    // Join before native members are destroyed; subject_lease_ releases the R
+    // owners last, including on exception unwinding during construction.
     subject_pool_.reset();
-    if (retained_engine_ != R_NilValue) R_ReleaseObject(retained_engine_);
-    if (retained_subject_data_ != R_NilValue) {
-      R_ReleaseObject(retained_subject_data_);
-    }
   }
 
   WeightedEtaCollection(const WeightedEtaCollection&) = delete;
@@ -825,14 +821,13 @@ class WeightedEtaCollection {
   }
 
  private:
+  RSubjectExecutionLease subject_lease_;
   int n_theta_ = 0;
   int n_eta_ = 0;
   int n_sigma_ = 0;
   int n_omega_ = 0;
   std::size_t domain_ = 0U;
   ModelEngine* engine_ = nullptr;
-  SEXP retained_engine_ = R_NilValue;
-  SEXP retained_subject_data_ = R_NilValue;
   bool use_ode_ = false;
   std::vector<ObjectiveTape*> tapes_;
   std::vector<std::unique_ptr<ObjectiveTape>> owned_tapes_;

@@ -1,0 +1,103 @@
+Purpose
+=======
+Diagnose the three known synthetic FOCEI failures without modifying production
+numerical policy, disabling path guards, or automatically falling back to R or
+finite differences. This is investigation tooling, not a passing validation gate.
+Use one diagnostic process at a time, outside release numerical captures.
+
+Windows invocation (R 4.6.x, existing isolated library):
+
+  .\tools\diagnostics\run-retaping-diagnostic.ps1 `
+    -Library "$env:TEMP\liber-review\head-lib" `
+    -Output "$PWD\releases\local-only\retaping-one.rds" `
+    -Scenario three-compartment -Policy nonmem_compatibility `
+    -Seconds 60 -MemoryMB 2048
+
+The output directory must exist; existing evidence is never overwritten. Use the
+actual bin/x64/Rscript.exe runtime, not the bin/Rscript.exe parent launcher.
+The supervisor hides its child window, suppresses modal Windows errors only for
+that process tree, enforces wall-time and working-set limits, and terminates only
+the exact Process object it created. It changes no registry/WER settings.
+On this R 4.6.0 Windows installation, a harmless process-ownership test confirmed
+that bin/x64/Rscript.exe's PID equals Sys.getpid(): it does not delegate R work
+to Rterm.exe. A one-second timeout test stopped that same process and was recorded
+as time-limit (exit 124), not a crash. Its console-host child exited as well.
+The memory/termination bounds cover this single R worker, not arbitrary child
+compute processes. Keep n_cores=1 and recheck process ownership if changing the
+runtime or extending this diagnostic to spawn subprocesses.
+
+Outputs:
+  .rds                 Captured original errors, points, existing native telemetry.
+                       Present only if the R process reaches its final report.
+  .stdout.log/.stderr.log
+  .supervisor.json     Original signed/hex exit code, child identity, library,
+                       source root, resource measurements and
+                       reason: completed, observed-fit-error, native-exception-exit,
+                       tool-error, time-limit or memory-limit.
+
+An exception-like exit code is diagnostic evidence, not a substitute for a crash
+dump. Resource-limit stops must never be described as native crashes. There is
+no retry loop. A successful retry does not erase an earlier crash or failure.
+The optional -Coordinator r is an explicit comparison experiment, NOT a remedy;
+the known ADVAN6 R-coordinated comparison exceeded 7 GB and was stopped in the
+initial investigation. Keep the hard limits enabled.
+
+Observed evidence (11 December 2026)
+==================================
+Clean reviewed HEAD, scenarios three-compartment/ADVAN6/ADVAN13, both policies,
+20 subjects, maxit=2, eta_maxit=50 and tolerance=1e-7:
+  - Failure occurs at the initial encoded population point.
+  - Underlying error: CppAD tape path changed in conditional objective.
+  - Each failed value evaluation increases tape_retapes by 12.
+  - No accepted conditional-mode iterations are recorded before the failure.
+  - The outer R wrapper masks it as the generic non-finite-gradient error.
+  - R-coordinated three-compartment completed under both policies.
+No exact root cause or numerical repair has yet been established.
+
+Source inspection
+=================
+PopulationObjective::mode_at extracts the ETA coordinates from change.point(),
+updates its local anchor after successful primary recording, and passes that
+anchor into the next mode search. record_primary_subject updates the owned tape,
+dynamic values and anchor. There is no demonstrated missing coordinate propagation
+or stale compare counter. FOCEI does not use the FO-only shared-objective pool.
+
+A path change in a BFGS line-search trial aborts mode_at_once entirely; mode_at
+clips the next anchor displacement to 2 and restarts BFGS. This makes repeated
+full-step/restart oscillation a plausible explanation, not yet a proven diagnosis.
+
+Bounded isolated-debug experiment (future)
+========================================
+1. Export a pinned commit into a separate disposable source directory and install
+   only there into a new isolated library. Retain release numerical flags (-O2,
+   DNDEBUG); add symbols/disable linker stripping if crash investigation needs
+   them. Do not debug-build or instrument the user's normal installed packages.
+2. Add observational trace lines only in that exported source, guarded by a debug
+   macro absent from production builds. Cap trace events at e.g. 200 and stop
+   cleanly after the first failed subject or the existing retry bound.
+3. Trace these exact points:
+   - PopulationObjective::mode_at, before mode_at_once:
+       subject, attempt, starting ETA/anchor, tape record/retape counters.
+   - objective_eta_mode_native, before each candidate evaluation:
+       iteration, line-search index, step_scale, current ETA, gradient,
+       candidate ETA, accepted flag (after normal evaluation).
+   - objective_eta_evaluate, immediately before throwing TapePathChange:
+       point, compare_change_number(), comparison-operation index if available.
+   - PopulationObjective::mode_at, inside the catch and after clamping:
+       thrown ETA, prior anchor, clipped candidate and recording outcome.
+   - record_primary_subject, after successful recording:
+       recording ETA, domain size, dynamic-value count (not raw patient data).
+4. Log existing quantities; do not add extra Forward/Reverse sweeps, modify
+   decisions, change retry limits, reset guards, alter tolerances, or force a
+   fallback. Record the instrumentation diff and executable/source hashes.
+5. Run only the first synthetic three-compartment subject initially under the
+   same external 60-second/2-GB bounds. Expand to the original 20-subject fixture
+   only if needed. Native compiled failures currently reproduce in seconds.
+6. Decide from the trace whether failures are at the freshly recorded anchor,
+   only at proposed line-search points, or recur between the same anchors. A
+   repair then needs a failing regression and derivative/objective checks before
+   any intentional failure-to-success change is accepted into the release matrix.
+
+R07 is separate: historical crashes occurred in a stripped baseline DLL and
+cannot be attributed to the ownership fixes or this retaping behavior from the
+available logs. Do not equate zero observed HEAD crashes with proof of a fix.

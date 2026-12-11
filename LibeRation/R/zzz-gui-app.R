@@ -1,11 +1,3 @@
-.liber_report_default_directory <- function(workspace, project = NULL) {
-  root <- file.path(.nm_workspace_path(workspace), "reports")
-  if (!is.null(project) && length(project) && nzchar(as.character(project)[[1L]])) {
-    root <- file.path(root, as.character(project)[[1L]])
-  }
-  normalizePath(root, winslash = "/", mustWork = FALSE)
-}
-
 .liber_report_choose_directory <- function(initial = getwd()) {
   initial <- path.expand(as.character(initial %||% getwd())[[1L]])
   candidate <- initial
@@ -278,19 +270,8 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       client_settings$ai$report_model <- .liber_ai_default_report_model()
     }
     client_settings$ai$model <- client_settings$ai$help_model
-    saved_report_design <- function(project_id) {
-      if (is.null(project_id) || !length(project_id) ||
-          !nzchar(as.character(project_id)[[1L]])) return(NULL)
-      metadata <- tryCatch(
-        nm_report_design_load(workspace, project_id),
-        error = function(error) NULL
-      )
-      if (is.null(metadata) || !nrow(metadata)) return(NULL)
-      tryCatch(
-        nm_report_design_load(workspace, project_id, metadata$id[[1L]]),
-        error = function(error) NULL
-      )
-    }
+    project_repository <- .liber_project_repository(workspace)
+    saved_report_design <- project_repository$saved_report
     state <- shiny::reactiveValues(
       model = if (inherits(session_model, "NMEngine")) session_model$model else session_model,
       data = session_data, result = initial_result, fit = initial_fit,
@@ -574,7 +555,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
     })
     start_background <- function(operation, arguments, label, metadata = list()) {
       id <- .liber_shared_task_start(
-        tasks, "LibeRation", ".liber_gui_background_task",
+        tasks, "LibeRation", ".liber_execute_operation",
         args = list(operation = operation, arguments = arguments),
         label = label,
         metadata = c(list(operation = operation), metadata)
@@ -591,60 +572,9 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       state$fit_payload <- .liber_gui_fit(state$fit, include_gof = FALSE)
       invisible(state$fit)
     }
-    diagram_from_event <- function(graph) {
-      if (!is.list(graph)) .nm_stop("The visual model payload is invalid.")
-      nm_model_diagram(
-        compartments = graph$compartments,
-        flows = graph$flows,
-        parameters = graph$parameters,
-        advan = as.integer(graph$advan %||% 6L),
-        residual = as.character(graph$residual %||% "additive"),
-        covariates = as.character(unlist(graph$covariates %||% character())),
-        title = as.character(graph$title %||%
-          attr(state$model, "name", exact = TRUE) %||% "Diagram model")
-      )
-    }
-    report_design_from_event <- function(event) {
-      blocks <- lapply(event$blocks %||% list(), function(block) {
-        nm_report_block(
-          type = as.character(block$type),
-          title = as.character(block$title %||% NULL),
-          source = as.character(block$source %||% "user"),
-          text = as.character(block$text %||% ""),
-          run_ids = as.character(unlist(block$run_ids %||% character())),
-          elements = as.character(unlist(block$elements %||% character())),
-          options = as.list(block$options %||% list()),
-          id = as.character(block$id)
-        )
-      })
-      nm_report_design(
-        blocks = blocks,
-        title = as.character(event$title %||% "LibeRation modelling report"),
-        formats = as.character(unlist(event$formats %||% c("docx", "pdf"))),
-        style = list(
-          filename = as.character(event$name %||% "liberation-report"),
-          output_directory = as.character(event$directory %||% "")
-        ),
-        id = if (nzchar(as.character(event$id %||% ""))) as.character(event$id) else NULL
-      )
-    }
-    report_uploaded_text <- function(name, data) {
-      name <- basename(as.character(name %||% "source.txt"))
-      raw <- jsonlite::base64_dec(sub("^data:[^,]*,", "", as.character(data %||% "")))
-      if (!length(raw)) .nm_stop("The uploaded report source is empty.")
-      path <- tempfile(fileext = paste0(".", tolower(tools::file_ext(name))))
-      on.exit(unlink(path, force = TRUE), add = TRUE)
-      connection <- file(path, open = "wb")
-      tryCatch(writeBin(raw, connection), finally = close(connection))
-      extension <- tolower(tools::file_ext(path))
-      if (extension == "pdf") {
-        if (!requireNamespace("pdftools", quietly = TRUE)) {
-          .nm_stop("Reading PDF source documents requires the optional `pdftools` package.")
-        }
-        return(paste(pdftools::pdf_text(path), collapse = "\n\n"))
-      }
-      .nm_report_document_text(path)
-    }
+
+
+
     reset_lazy_payloads <- function(data = TRUE, diagnostics = TRUE) {
       if (isTRUE(data)) state$data_payload <- FALSE
       state$gof_payload <- FALSE
@@ -678,15 +608,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       }
       invisible(value)
     }
-    ensure_parent_version <- function() {
-      if (is.null(state$project)) return(NULL)
-      if (is.null(state$snapshot)) {
-        state$snapshot <- nm_project_save(
-          workspace, state$project, state$model, state$data, NULL, label = NULL
-        )
-      }
-      state$snapshot
-    }
+    ensure_parent_version <- function() selection_service$ensure_parent()
     reconciliation_service <- .liber_run_reconciliation_service(
       run_repository = .liber_run_repository(workspace),
       context_store = list(
@@ -748,185 +670,30 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       send_jobs_patch()
       invisible(jobs)
     }
-    load_snapshot <- function(project_id, snapshot_id = "latest") {
-      opened <- nm_project_load(workspace, project_id, snapshot = snapshot_id)
-      state$model <- opened$model
-      state$draft_outputs <- NULL
-      state$data <- opened$data
-      state$project <- opened$project
-      state$report_design <- saved_report_design(opened$project)
-      state$snapshot <- opened$id
-      state$run <- NULL
-      state$diagnostics <- list()
-      state$result <- structure(list(), class = "liber_gui_validation")
-      reset_lazy_payloads()
-      invalidate_ai_context()
-      update_fit(NULL)
-      opened
-    }
-    load_run <- function(project_id, run_id) {
-      opened <- nm_project_load(workspace, project_id, snapshot = run_id)
-      records <- nm_project_list(workspace, project_id)
-      metadata <- records[records$id == run_id & records$entry_type == "run", , drop = FALSE]
-      if (!nrow(metadata)) .nm_stop("The selected item is not a model run.")
-      opened$entry_type <- "run"
-      opened$parent_id <- opened$parent_id %||% metadata$parent_id[[1L]]
-      opened$run_number <- opened$run_number %||% metadata$run_number[[1L]]
-      state$model <- opened$model
-      state$draft_outputs <- NULL
-      state$data <- opened$data
-      state$project <- opened$project
-      state$report_design <- saved_report_design(opened$project)
-      state$snapshot <- opened$parent_id
-      state$run <- opened$id
-      state$diagnostics <- nm_project_load_diagnostics(workspace, project_id, opened$id)
-      state$result <- opened$result
-      reset_lazy_payloads()
-      update_fit(if (inherits(opened$result, "nm_fit")) opened$result else NULL)
-      opened
-    }
-    persist_run <- function(result, label, project_id = state$project,
-                            run_model = state$model, run_data = state$data,
-                            parent_version = state$snapshot) {
-      is_simulation <- is.data.frame(result) && "IPRED" %in% names(result)
-      if (is.null(workspace) || is.null(project_id) ||
-          (!inherits(result, "nm_fit") && !is_simulation)) return(NULL)
-      if (is.null(parent_version)) {
-        parent_version <- nm_project_save(
-          workspace, project_id, run_model, run_data, NULL, label = NULL
-        )
-      }
-      id <- nm_project_save_run(
-        workspace, project_id, parent_version, result, label = label,
-        model = run_model, data = run_data
-      )
-      invalidate_ai_context()
-      if (identical(project_id, state$project)) {
-        state$snapshot <- parent_version
-        state$run <- id
-        state$diagnostics <- list()
-        reset_lazy_payloads(data = FALSE)
-        if (is_simulation) {
-          state$result <- result
-          update_fit(NULL)
-        }
-      }
-      id
-    }
-    apply_background_result <- function(job) {
-      metadata <- job$metadata %||% list()
-      operation <- metadata$operation
-      result <- job$result
-      same_project <- identical(
-        as.character(metadata$project %||% ""),
-        as.character(state$project %||% "")
-      )
-      same_run <- is.null(metadata$run) || identical(
-        as.character(metadata$run %||% ""),
-        as.character(state$run %||% "")
-      )
-      if (operation %in% c("simulate", "estimate", "estimate_sequence")) {
-        run_id <- persist_run(
-          result, metadata$label,
-          project_id = metadata$project,
-          run_model = metadata$model,
-          run_data = metadata$data,
-          parent_version = metadata$parent_version
-        )
-        if (same_project) {
-          state$result <- result
-          if (inherits(result, "nm_fit")) {
-            state$run <- run_id
-            update_fit(result)
-          }
-        }
-      } else if (operation %in% c("diagnostics", "uncertainty")) {
-        saved <- nm_project_save_diagnostics(
-          workspace, metadata$project, metadata$run, result
-        )
-        invalidate_ai_context()
-        if (same_project && same_run) {
-          state$diagnostics <- saved
-          state$diagnostic_payload <- character()
-        }
-      } else if (identical(operation, "scm")) {
-        version <- nm_project_save(
-          workspace, metadata$project,
-          result$final_model, metadata$data, NULL,
-          label = metadata$label
-        )
-        run <- nm_project_save_run(
-          workspace, metadata$project, version, result$final_fit,
-          label = paste("SCM", result$final_fit$method),
-          model = result$final_model, data = metadata$data
-        )
-        saved <- nm_project_save_diagnostics(
-          workspace, metadata$project, run, list(scm = result)
-        )
-        invalidate_ai_context()
-        if (same_project) {
-          state$model <- result$final_model
-          state$draft_outputs <- NULL
-          state$snapshot <- version
-          state$run <- run
-          state$diagnostics <- saved
-          reset_lazy_payloads(data = FALSE)
-          update_fit(result$final_fit)
-          state$result <- result$final_fit
-        }
-      } else if (identical(operation, "report")) {
-        state$report <- result
-        state$result <- result
-      } else if (identical(operation, "report_design")) {
-        state$report <- result
-        state$result <- result
-      } else if (identical(operation, "gof")) {
-        if (same_project && same_run && inherits(state$fit, "nm_fit")) {
-          if (!is.null(state$run)) {
-            state$diagnostics <- nm_project_save_diagnostics(
-              workspace, state$project, state$run, list(gof = result)
-            )
-            invalidate_ai_context()
-          }
-          state$gof_payload <- TRUE
-          state$fit_payload <- .liber_gui_fit(
-            state$fit, include_gof = TRUE, gof = result
-          )
-          send_workbench_patch(
-            run = as.character(state$run %||% ""),
-            fit = state$fit_payload
-          )
-        }
-      } else if (identical(operation, "hmm")) {
-        if (same_project && same_run) {
-          state$hmm_payload <- .liber_gui_hmm(result, available = TRUE)
-        }
-      } else if (identical(operation, "kalman")) {
-        if (same_project && same_run) {
-          state$kalman_payload <- .liber_gui_kalman(result, available = TRUE)
-        }
-      } else if (identical(operation, "comparison")) {
-        if (same_project) {
-          for (run_id in as.character(metadata$ids %||% character())) {
-            try(nm_project_save_diagnostics(
-              workspace, metadata$project, run_id,
-              list(comparison = result$comparison_object)
-            ), silent = TRUE)
-          }
-          invalidate_ai_context()
-          state$comparison_open <- TRUE
-          state$result <- result
-        }
-      } else if (identical(operation, "ai_context")) {
-        result$request_id <- metadata$request_id
-        state$ai_context <- result
-      } else if (identical(operation, "report_ai_context")) {
-        result$request_id <- metadata$request_id
-        state$report_ai_context <- result
-      }
-      append_log(metadata$success %||% paste(metadata$label, "completed"), "info")
-      invisible(result)
-    }
+    application_ports <- list(
+      record = record, update_fit = update_fit,
+      reset_lazy_payloads = reset_lazy_payloads,
+      invalidate_ai_context = invalidate_ai_context,
+      start_background = start_background, append_log = append_log,
+      send_workbench_patch = send_workbench_patch,
+      compile = nm_compile, knowledge = .liber_evidence_knowledge(),
+      publish_document = function(message) session$sendCustomMessage("liber-report-document", message),
+      view = list(rows = .liber_gui_rows, fit = .liber_gui_fit,
+                  hmm = .liber_gui_hmm, kalman = .liber_gui_kalman,
+                  diagnostics = .liber_gui_diagnostics, result = .liber_gui_result)
+    )
+    selection_service <- .liber_selection_service(state, project_repository, application_ports)
+    model_service <- .liber_model_service(state, project_repository, application_ports)
+    diagnostic_service <- .liber_diagnostic_service(state, project_repository, application_ports)
+    report_service <- .liber_report_service(state, project_repository, application_ports)
+    load_snapshot <- selection_service$load_snapshot
+    load_run <- selection_service$load_run
+    persist_run <- selection_service$persist_run
+
+
+    apply_background_result <- .liber_result_acceptance(
+      state, project_repository, selection_service, application_ports
+    )
 
     shiny::observe({
       q <- active_queue()
@@ -1326,146 +1093,16 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         return(invisible(NULL))
       }
       if (identical(action, "ai_context_request")) {
-        requested_project <- as.character(event$project %||% "")[[1L]]
-        request_id <- as.character(event$requestId %||% "")[[1L]]
-        requested_scope <- as.character(event$scope %||% "index")[[1L]]
-        requested_question <- as.character(event$question %||% "")[[1L]]
-        if (!requested_scope %in% c("index", "results")) requested_scope <- "index"
-        cached_context <- state$ai_context
-        cache_valid_now <- isTRUE(cached_context$available) &&
-          identical(
-            as.character(cached_context$project %||% ""), requested_project
-          ) &&
-          identical(
-            as.character(cached_context$scope %||% ""), requested_scope
-          ) &&
-          identical(
-            as.character(cached_context$selected_run %||% ""),
-            as.character(state$run %||% "")
-          )
-        if (!cache_valid_now) {
-          start_background(
-            "ai_context",
-            list(
-              workspace_path = workspace$path,
-              project = requested_project,
-              selected_run = state$run,
-              max_runs = if (identical(requested_scope, "results")) 12L else 30L,
-              detail = requested_scope,
-              question = requested_question
-            ),
-            label = "Help AI evidence preparation",
-            metadata = list(
-              success = "Help AI evidence prepared",
-              project = requested_project,
-              request_id = request_id,
-              scope = requested_scope
-            )
-          )
-          return(invisible(NULL))
-        }
-        context <- tryCatch({
-          if (nzchar(requested_project) &&
-              !identical(requested_project, as.character(state$project %||% ""))) {
-            .nm_stop("The requested Help context is no longer the selected project.")
-          }
-          cached <- state$ai_context
-          cache_valid <- isTRUE(cached$available) &&
-            identical(as.character(cached$project %||% ""), requested_project) &&
-            identical(as.character(cached$scope %||% ""), requested_scope) &&
-            identical(
-              as.character(cached$selected_run %||% ""),
-              as.character(state$run %||% "")
-            )
-          if (cache_valid) {
-            cached$fit_quality_guide <- .liber_ai_fit_quality_guide()
-            cached$documentation <- .liber_ai_documentation_context(
-              requested_question
-            )
-            cached
-          } else {
-            .liber_gui_ai_context(
-              workspace, requested_project, selected_run = state$run,
-              max_runs = if (identical(requested_scope, "results")) 12L else 30L,
-              detail = requested_scope, question = requested_question
-            )
-          }
-        }, error = function(error) list(
-          available = FALSE, project = requested_project, project_name = "",
-          scope = requested_scope, message = conditionMessage(error), run_count = 0L,
-          included_runs = 0L, omitted_runs = 0L,
-          fit_quality_guide = .liber_ai_fit_quality_guide(),
-          documentation = .liber_ai_documentation_context(requested_question),
-          runs = list()
-        ))
-        context$request_id <- request_id
-        state$ai_context <- context
-        context_useful <- isTRUE(context$available) || length(context$documentation)
-        append_log(if (isTRUE(context$available)) {
-          paste("Loaded", context$included_runs, "saved run summaries for local Help AI")
-        } else if (length(context$documentation)) {
-          paste("Loaded installed package documentation for local Help AI")
-        } else {
-          paste("Help AI project summaries unavailable:", context$message)
-        }, if (context_useful) "info" else "error")
-        return(invisible(NULL))
+        return(report_service$handle(action, event))
       }
       if (identical(action, "diagram_preview")) {
-        return(record("Diagram code preview generated", {
-          diagram <- diagram_from_event(event$graph)
-          preview <- nm_diagram_preview(diagram)
-          state$diagram_candidate <- diagram
-          baseline <- if (is.null(state$model)) "" else {
-            as.character(state$model$GRAPH$generated$DES %||% "")
-          }
-          structure(list(
-            nonce = as.character(event$nonce %||% format(Sys.time(), "%OS6")),
-            preview = list(
-              pred = preview$PRED, des = preview$DES, error = preview$ERROR,
-              theta = .liber_gui_rows(preview$THETAS),
-              omega = .liber_gui_rows(preview$OMEGAS),
-              sigma = .liber_gui_rows(preview$SIGMAS)
-            ),
-            code_changed = nzchar(baseline) && !identical(trimws(baseline), trimws(state$model$DES))
-          ), class = "liber_gui_diagram_preview")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "diagram_apply")) {
-        return(record("Visual model code generated and applied", {
-          diagram <- if (is.list(event$graph)) diagram_from_event(event$graph) else state$diagram_candidate
-          if (!inherits(diagram, "nm_model_diagram")) {
-            .nm_stop("Preview the diagram before applying generated code.")
-          }
-          generated <- nm_diagram_generate(
-            diagram,
-            input = state$model$INPUT %||% c("ID", "TIME", "EVID", "AMT", "CMT", "DV", "MDV"),
-            output = state$model$OUTPUT %||% c("PRED", "IPRED", "CWRES")
-          )
-          nm_compile(generated)
-          state$model <- generated
-          state$diagram_candidate <- NULL
-          state$draft_outputs <- NULL
-          state$snapshot <- NULL
-          state$run <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads(data = FALSE)
-          update_fit(NULL)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "report_document")) {
-        value <- tryCatch(report_uploaded_text(event$name, event$data), error = identity)
-        if (inherits(value, "error")) {
-          append_log(conditionMessage(value), "error")
-        } else {
-          session$sendCustomMessage("liber-report-document", list(
-            input_id = "liber_workbench", nonce = as.character(event$nonce %||% ""),
-            block_id = as.character(event$blockId),
-            name = basename(as.character(event$name)), text = value
-          ))
-          append_log(paste("Loaded report source", basename(as.character(event$name))), "info")
-        }
-        return(invisible(NULL))
+        return(report_service$handle(action, event))
       }
       if (identical(action, "report_directory_choose")) {
         selected <- tryCatch(
@@ -1484,149 +1121,17 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         return(invisible(NULL))
       }
       if (identical(action, "report_ai_context_request")) {
-        requested_project <- as.character(event$project %||% state$project %||% "")[[1L]]
-        request_id <- as.character(event$requestId %||% "")[[1L]]
-        run_ids <- unique(as.character(unlist(event$runs %||% character())))
-        if (!nzchar(requested_project) ||
-            !identical(
-              requested_project, as.character(state$project %||% "")
-            )) {
-          append_log(
-            "The report evidence request is no longer for the selected project.",
-            "error"
-          )
-          return(invisible(NULL))
-        }
-        start_background(
-          "report_ai_context",
-          list(
-            workspace_path = workspace$path,
-            project = requested_project,
-            run_ids = run_ids
-          ),
-          label = "Report AI evidence preparation",
-          metadata = list(
-            success = "Report AI evidence prepared",
-            project = requested_project,
-            request_id = request_id,
-            run_ids = run_ids
-          )
-        )
-        return(invisible(NULL))
+        return(report_service$handle(action, event))
       }
       if (identical(action, "report_design_save")) {
-        return(record("Report workflow saved", {
-          if (is.null(state$project)) .nm_stop("Open a project before saving a report workflow.")
-          design <- report_design_from_event(event)
-          nm_report_design_save(workspace, state$project, design)
-          state$report_design <- design
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(report_service$handle(action, event))
       }
       if (identical(action, "report_design_render")) {
-        return(record("DOCX/PDF report generated", {
-          if (is.null(state$project)) .nm_stop("Open a project before generating a report.")
-          design <- report_design_from_event(event)
-          nm_report_design_save(workspace, state$project, design)
-          state$report_design <- design
-          name <- as.character(event$name %||% "liberation-report")
-          directory <- trimws(as.character(event$directory %||% "")[[1L]])
-          if (!nzchar(directory)) {
-            directory <- .liber_report_default_directory(workspace, state$project)
-          }
-          directory <- path.expand(directory)
-          start_background(
-            "report_design",
-            list(
-              design = design, workspace_path = workspace$path,
-              project = state$project, directory = directory, name = name
-            ),
-            label = "DOCX/PDF report",
-            metadata = list(
-              success = "DOCX/PDF report generated",
-              project = state$project
-            )
-          )
-          structure(list(), class = "liber_gui_background_started")
-        }))
+        return(report_service$handle(action, event))
       }
 
       if (identical(action, "load_payload")) {
-        kind <- tolower(as.character(event$kind %||% ""))
-        if (identical(kind, "data")) {
-          state$data_payload <- !is.null(state$data)
-        } else if (identical(kind, "gof")) {
-          if (inherits(state$fit, "nm_fit")) {
-            if (!is.null(state$diagnostics$gof)) {
-              state$gof_payload <- TRUE
-              state$fit_payload <- .liber_gui_fit(
-                state$fit, include_gof = TRUE,
-                gof = state$diagnostics$gof
-              )
-              send_workbench_patch(
-                run = as.character(state$run %||% ""),
-                fit = state$fit_payload
-              )
-              return(invisible(NULL))
-            } else {
-              start_background(
-                "gof", list(fit = state$fit),
-                label = "Goodness-of-fit preparation",
-                metadata = list(
-                  success = "Loaded GOF view data",
-                  project = state$project, run = state$run
-                )
-              )
-              return(invisible(NULL))
-            }
-          }
-        } else if (identical(kind, "hmm")) {
-          if (!inherits(state$fit, "nm_fit") || is.null(state$model$HMM_CONFIG)) {
-            append_log("Open a fitted hidden Markov model before loading HMM results.", "error")
-            return(invisible(NULL))
-          }
-          start_background(
-            "hmm", list(fit = state$fit),
-            label = "HMM state decoding",
-            metadata = list(
-              success = "Loaded HMM view data",
-              project = state$project, run = state$run
-            )
-          )
-          return(invisible(NULL))
-        } else if (identical(kind, "kalman")) {
-          if (!inherits(state$fit, "nm_fit") || is.null(state$model$KALMAN_CONFIG)) {
-            append_log("Open a fitted linear state-space model before loading state estimates.", "error")
-            return(invisible(NULL))
-          }
-          start_background(
-            "kalman", list(fit = state$fit),
-            label = "State-space decoding",
-            metadata = list(
-              success = "Loaded KALMAN view data",
-              project = state$project, run = state$run
-            )
-          )
-          return(invisible(NULL))
-        } else if (kind %in% c("vpc", "npc", "npde", "vpc_categorical", "vpc_count",
-                              "vpc_tte", "vpc_competing", "vpc_recurrent",
-                              "bootstrap", "profile", "sir", "ppc", "waic",
-                              "psis_loo", "scm") &&
-                   !is.null(state$diagnostics[[kind]])) {
-          state$diagnostic_payload <- unique(c(state$diagnostic_payload, kind))
-          prepared <- .liber_gui_diagnostics(
-            state$diagnostics, payload = kind
-          )
-          patch <- list(available = prepared$available)
-          patch[[kind]] <- prepared[[kind]]
-          send_workbench_patch(
-            run = as.character(state$run %||% ""),
-            diagnostics = patch
-          )
-          return(invisible(NULL))
-        }
-        append_log(paste("Loaded", toupper(kind), "view data"), "info")
-        return(invisible(NULL))
+        return(diagnostic_service$handle(action, event))
       }
       if (identical(action, "page_change")) {
         state$active_page <- as.character(event$page %||% "home")
@@ -1650,172 +1155,25 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         return(invisible(NULL))
       }
       if (identical(action, "validate")) {
-        return(record("Model validation completed", {
-          if (is.null(state$model)) .nm_stop("Load a model before validation.")
-          draft <- .liber_model_from_event(state$model, event)
-          nm_compile(draft)
-          state$draft_outputs <- nm_model_outputs(draft)
-          structure(
-            list(
-              kind = "model_validation",
-              nonce = format(Sys.time(), "%Y%m%d%H%M%OS6"),
-              outputs = state$draft_outputs,
-              parameters = list(
-                theta = .liber_gui_rows(draft$THETAS),
-                omega = .liber_gui_rows(draft$OMEGAS),
-                sigma = .liber_gui_rows(draft$SIGMAS),
-                priors = .liber_gui_rows(draft$LIK_CONFIG$priors %||% data.frame())
-              )
-            ),
-            class = "liber_gui_validation"
-          )
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "load_csv")) {
-        return(record("Dataset imported", {
-          connection <- textConnection(as.character(event$text %||% ""))
-          on.exit(close(connection), add = TRUE)
-          dataset <- nm_dataset(utils::read.csv(connection, check.names = FALSE))
-          attr(dataset, "name") <- as.character(event$name %||% "Imported dataset")
-          state$data <- dataset
-          state$data_payload <- FALSE
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "control_import")) {
-        return(record("NONMEM control stream imported", {
-          text <- as.character(event$text %||% "")
-          if (!nzchar(text)) .nm_stop("Select a NONMEM control stream.")
-          control <- nm_control_read(text, strict = TRUE)
-          project_id <- state$project
-          if (is.null(project_id) || isTRUE(event$newProject)) {
-            created <- nm_project_create(
-              workspace,
-              as.character(event$projectName %||% control$problem %||% "Imported NONMEM project")
-            )
-            project_id <- created$id
-          }
-          imported_data <- state$data
-          data_text <- as.character(event$dataText %||% "")
-          if (nzchar(data_text)) {
-            connection <- textConnection(data_text)
-            on.exit(close(connection), add = TRUE)
-            filename <- tolower(as.character(event$dataName %||% "data.csv"))
-            frame <- if (grepl("[.]csv$", filename)) {
-              utils::read.csv(connection, check.names = FALSE)
-            } else utils::read.table(connection, header = TRUE, check.names = FALSE)
-            imported_data <- nm_dataset(frame)
-            attr(imported_data, "name") <- basename(filename)
-          }
-          state$project <- project_id
-          state$report_design <- saved_report_design(project_id)
-          state$model <- control$model
-          state$draft_outputs <- NULL
-          state$data <- imported_data
-          state$snapshot <- nm_project_save(
-            workspace, project_id, control$model, imported_data, NULL,
-            label = as.character(event$label %||% control$problem %||% "NONMEM import")
-          )
-          state$run <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads()
-          update_fit(NULL)
-          if (length(control$compatibility$warnings)) {
-            append_log(paste(control$compatibility$warnings, collapse = " | "), "warning")
-          }
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "library_import")) {
-        return(record("LibeRary model imported", {
-          if (!requireNamespace("LibeRary", quietly = TRUE)) {
-            .nm_stop("Install LibeRary to import catalogue models.")
-          }
-          library_id <- as.character(event$libraryId %||% "")
-          if (!nzchar(library_id)) .nm_stop("Select a LibeRary model.")
-          target <- state$project
-          if (isTRUE(event$newProject) || is.null(target)) {
-            requested_name <- trimws(as.character(event$projectName %||% ""))
-            if (nzchar(requested_name)) {
-              target <- nm_project_create(workspace, requested_name)$id
-            } else target <- paste0("lib_", library_id)
-          }
-          imported <- LibeRary::library_use_in_workspace(
-            library_id, project = target, workspace = workspace,
-            version_label = as.character(event$label %||% "")
-          )
-          opened <- nm_project_load(workspace, imported$project, imported$version_id)
-          state$project <- imported$project
-          state$report_design <- saved_report_design(imported$project)
-          state$snapshot <- imported$version_id
-          state$run <- NULL
-          state$model <- opened$model
-          state$draft_outputs <- NULL
-          state$data <- opened$data
-          state$diagnostics <- list()
-          reset_lazy_payloads()
-          update_fit(NULL)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "control_export")) {
-        return(record("NONMEM control stream exported", {
-          if (is.null(state$model)) .nm_stop("Load a model before exporting a control stream.")
-          directory <- file.path(workspace$path, "exports")
-          if (!dir.exists(directory) && !dir.create(directory, recursive = TRUE, showWarnings = FALSE)) {
-            .nm_stop("Unable to create the workspace exports directory.")
-          }
-          name <- gsub("[^A-Za-z0-9_.-]+", "_", as.character(event$name %||% "model.ctl"))
-          if (!grepl("[.]ctl$", name, ignore.case = TRUE)) name <- paste0(name, ".ctl")
-          path <- file.path(directory, basename(name))
-          nm_control_write(state$model, path, data = as.character(event$dataPath %||% "data.csv"))
-          structure(list(path = normalizePath(path, winslash = "/", mustWork = TRUE)),
-                    class = "liber_gui_control_export")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "model_template")) {
-        return(record("Model template created", {
-          structural <- as.character(event$structuralTemplate %||% "standard")
-          state$model <- if (!identical(structural, "standard")) {
-            nm_model_template(structural)
-          } else {
-            .liber_model_template(
-              as.integer(event$advan %||% 1L), trans = event$trans,
-              n_state = event$nState,
-              problem = as.character(event$problem %||% "Template model")
-            )
-          }
-          if (!identical(structural, "standard")) {
-            requested_name <- trimws(as.character(event$problem %||% ""))
-            if (nzchar(requested_name)) attr(state$model, "name") <- requested_name
-          }
-          state$draft_outputs <- NULL
-          state$snapshot <- if (!is.null(workspace) && !is.null(state$project)) {
-            nm_project_save(
-              workspace, state$project, state$model, state$data, NULL,
-              label = as.character(event$label %||% attr(state$model, "name"))
-            )
-          } else NULL
-          state$run <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads(data = FALSE)
-          update_fit(NULL)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "update_model") || identical(action, "update_parameters")) {
-        return(record("Model changes applied", {
-          if (is.null(state$model)) .nm_stop("Load a model before editing it.")
-          edited <- .liber_model_from_event(state$model, event)
-          nm_compile(edited)
-          state$model <- edited
-          state$draft_outputs <- NULL
-          state$snapshot <- NULL
-          state$run <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads(data = FALSE)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(model_service$handle(action, event))
       }
       if (identical(action, "simulate")) {
         return(record("Simulation started or submitted", {
@@ -1956,407 +1314,46 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         }))
       }
       if (identical(action, "run_diagnostic")) {
-        return(record("Selected diagnostics completed and saved", {
-          if (!inherits(state$fit, "nm_fit") || is.null(state$run)) {
-            .nm_stop("Open a saved estimation run before running diagnostics.")
-          }
-          start_background(
-            "diagnostics",
-            list(fit = state$fit, options = as.list(event)),
-            label = "Model diagnostics",
-            metadata = list(
-              success = "Selected diagnostics completed and saved",
-              project = state$project, run = state$run
-            )
-          )
-          structure(list(), class = "liber_gui_background_started")
-        }, update_result = FALSE))
+        return(diagnostic_service$handle(action, event))
       }
       if (identical(action, "run_uncertainty")) {
-        return(record("Uncertainty analyses completed and saved", {
-          if (!inherits(state$fit, "nm_fit") || is.null(state$run)) {
-            .nm_stop("Open a saved estimation run before running uncertainty analyses.")
-          }
-          start_background(
-            "uncertainty",
-            list(fit = state$fit, options = as.list(event)),
-            label = "Uncertainty analysis",
-            metadata = list(
-              success = "Uncertainty analyses completed and saved",
-              project = state$project, run = state$run
-            )
-          )
-          structure(list(), class = "liber_gui_background_started")
-        }, update_result = FALSE))
+        return(diagnostic_service$handle(action, event))
       }
       if (identical(action, "run_scm")) {
-        return(record("Stepwise covariate modelling completed", {
-          if (!inherits(state$fit, "nm_fit") || is.null(state$project)) {
-            .nm_stop("Open an estimation run before starting SCM.")
-          }
-          start_background(
-            "scm",
-            list(fit = state$fit, options = as.list(event)),
-            label = "Stepwise covariate modelling",
-            metadata = list(
-              success = "Stepwise covariate modelling completed",
-              project = state$project, run = state$run,
-              data = state$data,
-              label = as.character(event$label %||% "SCM model")
-            )
-          )
-          structure(list(), class = "liber_gui_background_started")
-        }, update_result = FALSE))
+        return(diagnostic_service$handle(action, event))
       }
       if (identical(action, "report")) {
-        return(record("Report generated", {
-          if (!inherits(state$fit, "nm_fit")) .nm_stop("Run or retrieve an estimation before reporting.")
-          name <- gsub("[^A-Za-z0-9_.-]+", "_", as.character(event$name %||% "report"))
-          name <- sub("[.]pdf$", "", basename(name), ignore.case = TRUE)
-          if (!nzchar(name)) name <- "report"
-          directory <- if (is.null(workspace)) tempdir() else file.path(workspace$path, "reports")
-          start_background(
-            "report",
-            list(
-              fit = state$fit,
-              file = file.path(directory, paste0(name, ".pdf")),
-              sections = as.character(unlist(event$sections %||% c(
-                "summary", "parameters", "gof", "eta", "narrative_stub"
-              ))),
-              vpc = state$diagnostics$vpc
-            ),
-            label = "Model report",
-            metadata = list(success = "Report generated")
-          )
-          structure(list(), class = "liber_gui_background_started")
-        }))
+        return(report_service$handle(action, event))
       }
       if (identical(action, "project_create")) {
-        return(record("Project created", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to manage projects.")
-          created <- nm_project_create(
-            workspace, as.character(event$name %||% "New project"),
-            description = as.character(event$description %||% "")
-          )
-          initialize <- identical(as.character(event$mode %||% "empty"), "template")
-          initial <- tryCatch({
-            if (!initialize) {
-              NULL
-            } else {
-              model <- .liber_model_template(
-                as.integer(event$advan %||% 4L), trans = event$trans,
-                n_state = event$nState,
-                problem = as.character(event$problem %||% "Template model")
-              )
-              source <- as.character(event$dataSource %||% "synthetic")
-              data <- if (identical(source, "upload")) {
-                text <- as.character(event$text %||% "")
-                if (!nzchar(text)) .nm_stop("Select a dataset file for the initial model version.")
-                connection <- textConnection(text)
-                on.exit(close(connection), add = TRUE)
-                filename <- tolower(as.character(event$fileName %||% "dataset.csv"))
-                frame <- if (grepl("[.]csv$", filename)) {
-                  utils::read.csv(connection, check.names = FALSE)
-                } else {
-                  utils::read.table(connection, header = TRUE, check.names = FALSE)
-                }
-                dataset <- nm_dataset(frame)
-                attr(dataset, "name") <- basename(as.character(event$fileName %||% "Uploaded dataset"))
-                dataset
-              } else {
-                .liber_builtin_dataset(
-                  model, as.character(event$example %||% "theophylline"),
-                  as.integer(event$nSubjects %||% 10L)
-                )
-              }
-              snapshot <- nm_project_save(
-                workspace, created$id, model, data, NULL,
-                label = as.character(event$label %||% attr(model, "name"))
-              )
-              list(model = model, data = data, snapshot = snapshot)
-            }
-          }, error = function(error) {
-            try(nm_project_delete(workspace, created$id), silent = TRUE)
-            stop(error)
-          })
-          state$project <- created$id
-          invalidate_ai_context()
-          state$report_design <- NULL
-          state$snapshot <- initial$snapshot %||% NULL
-          state$run <- NULL
-          state$diagnostics <- list()
-          state$model <- initial$model %||% NULL
-          state$draft_outputs <- NULL
-          state$data <- initial$data %||% NULL
-          reset_lazy_payloads()
-          update_fit(NULL)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_save")) {
-        return(record("New model version saved", {
-          if (is.null(workspace) || is.null(state$project)) {
-            .nm_stop("Create or open a project before saving a version.")
-          }
-          if (is.null(state$model)) .nm_stop("Create or load a model before saving a version.")
-          state$snapshot <- nm_project_save(
-            workspace, state$project, state$model, state$data, NULL,
-            label = as.character(event$label %||% "")
-          )
-          state$run <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads(data = FALSE)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_open")) {
-        return(record("Project version opened", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to open projects.")
-          project_id <- as.character(event$id)
-          records <- nm_project_list(workspace, project_id)
-          versions <- records[records$entry_type == "version", , drop = FALSE]
-          if (!nrow(versions)) {
-            state$project <- project_id
-            state$report_design <- saved_report_design(project_id)
-            state$snapshot <- NULL
-            state$run <- NULL
-            state$model <- NULL
-            state$draft_outputs <- NULL
-            state$data <- NULL
-            state$diagnostics <- list()
-            reset_lazy_payloads()
-            invalidate_ai_context()
-            update_fit(NULL)
-            structure(list(), class = "liber_gui_validation")
-          } else {
-            opened <- load_snapshot(
-              project_id, as.character(event$snapshot %||% versions$id[[1L]])
-            )
-            opened$result %||% structure(list(), class = "liber_gui_validation")
-          }
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "run_open")) {
-        return(record("Model run opened", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to open runs.")
-          opened <- load_run(as.character(event$id %||% state$project), as.character(event$run))
-          opened$result
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_copy")) {
-        return(record("Model version copied", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to copy versions.")
-          project_id <- as.character(event$id %||% state$project)
-          source <- nm_project_load(
-            workspace, project_id,
-            as.character(event$snapshot %||% state$snapshot %||% "latest")
-          )
-          copied_model <- source$model
-          if (isTRUE(event$updateInits)) {
-            fitted <- if (inherits(source$result, "nm_fit")) source$result else state$fit
-            if (!inherits(fitted, "nm_fit")) {
-              .nm_stop("No estimation result is available to update initial values.")
-            }
-            if (length(fitted$theta) != nrow(copied_model$THETAS) ||
-                length(fitted$sigma) != nrow(copied_model$SIGMAS) ||
-                length(fitted$omega) != nrow(copied_model$OMEGAS)) {
-              .nm_stop("The fitted parameters do not match the source model version.")
-            }
-            copied_model$THETAS$Value <- fitted$theta
-            copied_model$SIGMAS$Value <- fitted$sigma
-            copied_model$OMEGAS$Value <- fitted$omega
-          }
-          state$snapshot <- nm_project_save(
-            workspace, project_id, copied_model, source$data, NULL,
-            label = paste(source$label, "copy")
-          )
-          load_snapshot(project_id, state$snapshot)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_compare")) {
-        return(record("Run comparison started", {
-          if (is.null(workspace) || is.null(state$project)) {
-            .nm_stop("Open a workspace project before comparing runs.")
-          }
-          ids <- unique(as.character(unlist(
-            event$runs %||% event$snapshots %||% character()
-          )))
-          if (length(ids) != 2L) {
-            .nm_stop("Select exactly two estimation runs to compare.")
-          }
-          state$comparison_open <- TRUE
-          start_background(
-            "comparison",
-            list(
-              workspace_path = workspace$path,
-              project = state$project,
-              ids = ids
-            ),
-            label = "Run comparison",
-            metadata = list(
-              success = "Estimation runs compared",
-              project = state$project, ids = ids
-            )
-          )
-          structure(list(), class = "liber_gui_background_started")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_compare_sync")) {
-        return(record("Estimation runs compared", {
-          if (is.null(workspace) || is.null(state$project)) {
-            .nm_stop("Open a workspace project before comparing runs.")
-          }
-          ids <- unique(as.character(unlist(event$runs %||% event$snapshots %||% character())))
-          if (length(ids) != 2L) .nm_stop("Select exactly two estimation runs to compare.")
-          entries <- lapply(ids, function(id) nm_project_load(workspace, state$project, id))
-          fits <- lapply(entries, `[[`, "result")
-          if (any(!vapply(fits, inherits, logical(1), "nm_fit"))) {
-            .nm_stop("Both selected runs must contain estimation results.")
-          }
-          labels <- make.unique(vapply(entries, function(entry) entry$label, character(1)))
-                  gof_frames <- lapply(fits, nm_gof)
-                  parameter_vector <- function(fit) {
-                    .liber_gui_parameter_values(fit)
-                  }
-          vectors <- lapply(fits, parameter_vector)
-          parameter_names <- unique(unlist(lapply(vectors, names), use.names = FALSE))
-          parameters <- data.frame(Parameter = parameter_names, stringsAsFactors = FALSE)
-          for (i in seq_along(vectors)) {
-            parameters[[labels[[i]]]] <- unname(vectors[[i]][parameter_names])
-            covariance <- fits[[i]]$covariance
-            if (!is.null(covariance$se)) {
-              parameters[[paste(labels[[i]], "SE")]] <- unname(covariance$se[parameter_names])
-              parameters[[paste(labels[[i]], "RSE")]] <- unname(covariance$rse[parameter_names])
-            }
-          }
-          gof_summary <- function(fit, gof) {
-            observed <- gof$EVID == 0L & gof$MDV == 0L & is.finite(gof$DV)
-            gof <- gof[observed, , drop = FALSE]
-            n_parameters <- sum(!fit$model$THETAS$FIX) +
-              sum(!fit$model$SIGMAS$FIX) + sum(!fit$model$OMEGAS$FIX)
-            n_observations <- nrow(gof)
-            c(
-              `Reported objective` = fit$objective,
-              OFV = if (.nm_fit_likelihood_comparable(fit)) {
-                fit$objective
-              } else NA_real_,
-              AIC = if (.nm_fit_likelihood_comparable(fit)) {
-                fit$objective + 2 * n_parameters
-              } else NA_real_,
-              BIC = if (.nm_fit_likelihood_comparable(fit)) {
-                fit$objective + log(max(1, n_observations)) * n_parameters
-              } else NA_real_,
-              `Free parameters` = n_parameters,
-              Observations = n_observations,
-              `Population RMSE` = sqrt(mean((gof$DV - gof$PRED)^2, na.rm = TRUE)),
-              `Individual RMSE` = sqrt(mean((gof$DV - gof$IPRED)^2, na.rm = TRUE)),
-              `Mean WRES` = mean(gof$WRES, na.rm = TRUE),
-              `SD WRES` = stats::sd(gof$WRES, na.rm = TRUE),
-              `Mean IWRES` = mean(gof$IWRES, na.rm = TRUE),
-              `SD IWRES` = stats::sd(gof$IWRES, na.rm = TRUE),
-              `Mean CWRES` = mean(gof$CWRES, na.rm = TRUE),
-              `SD CWRES` = stats::sd(gof$CWRES, na.rm = TRUE)
-            )
-          }
-          summaries <- Map(gof_summary, fits, gof_frames)
-          metric_names <- unique(unlist(lapply(summaries, names), use.names = FALSE))
-          gof <- data.frame(Metric = metric_names, stringsAsFactors = FALSE)
-          for (i in seq_along(summaries)) {
-            gof[[labels[[i]]]] <- unname(summaries[[i]][metric_names])
-          }
-          runs <- data.frame(
-            Run = labels,
-            Method = vapply(fits, function(fit) fit$method, character(1)),
-            Objective = vapply(fits, function(fit) fit$objective, numeric(1)),
-            Convergence = vapply(fits, function(fit) fit$convergence, integer(1)),
-            stringsAsFactors = FALSE
-          )
-          plots <- list(gof = unname(Map(function(label, frame) {
-            list(
-              label = label,
-              fit = list(
-                available = TRUE, gof_loaded = TRUE,
-                gof = .liber_gui_rows(frame, 5000L)
-              )
-            )
-          }, labels, gof_frames)))
-          run_diagnostics <- lapply(ids, function(id) {
-            nm_project_load_diagnostics(workspace, state$project, id)
-          })
-          for (kind in c("vpc", "vpc_categorical", "vpc_count", "vpc_tte",
-                         "vpc_competing",
-                         "vpc_recurrent", "npde", "npc")) {
-            if (all(vapply(run_diagnostics, function(item) !is.null(item[[kind]]), logical(1)))) {
-              plots[[kind]] <- unname(Map(function(label, item) {
-                list(label = label, result = .liber_gui_result(item[[kind]]))
-              }, labels, run_diagnostics))
-            }
-          }
-          state$comparison_open <- TRUE
-          structure(
-            list(
-              id = paste0(format(Sys.time(), "%Y%m%d%H%M%OS3"), "-", sample.int(999999L, 1L)),
-              parameters = parameters, gof = gof, runs = runs, plots = plots
-            ),
-            class = "liber_gui_comparison"
-          )
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_delete_snapshot")) {
-        return(record("Model version deleted", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to delete versions.")
-          project_id <- as.character(event$id %||% state$project)
-          nm_project_delete_snapshot(workspace, project_id, as.character(event$snapshot))
-          remaining <- nm_project_list(workspace, project_id)
-          remaining <- remaining[remaining$entry_type == "version", , drop = FALSE]
-          if (nrow(remaining)) {
-            load_snapshot(project_id, remaining$id[[1L]])
-          } else {
-            state$snapshot <- NULL
-            state$run <- NULL
-            state$model <- NULL
-            state$draft_outputs <- NULL
-            state$data <- NULL
-            state$diagnostics <- list()
-            reset_lazy_payloads()
-            update_fit(NULL)
-          }
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_delete_run")) {
-        return(record("Model run deleted", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to delete runs.")
-          project_id <- as.character(event$id %||% state$project)
-          nm_project_delete_snapshot(workspace, project_id, as.character(event$run))
-          state$run <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads(data = FALSE)
-          if (!is.null(state$snapshot)) load_snapshot(project_id, state$snapshot)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "project_delete")) {
-        return(record("Project deleted", {
-          if (is.null(workspace)) .nm_stop("Launch with `workspace` to delete projects.")
-          if (!identical(as.character(event$confirmation %||% ""), "YES")) {
-            .nm_stop('Type "YES" in the confirmation field before deleting a project.')
-          }
-          nm_project_delete(workspace, as.character(event$id %||% state$project))
-          invalidate_ai_context()
-          state$project <- NULL
-          state$report_design <- NULL
-          state$snapshot <- NULL
-          state$run <- NULL
-          state$model <- NULL
-          state$draft_outputs <- NULL
-          state$data <- NULL
-          state$diagnostics <- list()
-          reset_lazy_payloads()
-          update_fit(NULL)
-          structure(list(), class = "liber_gui_validation")
-        }))
+        return(selection_service$handle(action, event))
       }
       if (identical(action, "queue_select")) {
         return(record("Execution queue selected", {

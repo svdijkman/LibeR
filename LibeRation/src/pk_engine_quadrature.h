@@ -10,7 +10,7 @@ class NativeGqCoordinator {
       const Rcpp::NumericVector& log_measure,
       const Rcpp::NumericVector& measure_sign, bool adaptive,
       int eta_maxit, double tolerance)
-      : context_(context), retained_context_(retained_context), map_(map_config),
+      : context_(context), retained_context_(retained_context), map_(stochastic_map_config_from_r(map_config)),
         adaptive_(adaptive), eta_maxit_(eta_maxit), tolerance_(tolerance) {
     if (!context_ || eta_maxit_ < 1 || !std::isfinite(tolerance_) ||
         tolerance_ <= 0.0 || nodes.nrow() < 1 ||
@@ -199,21 +199,17 @@ class NativeGqCoordinator {
     Matrix modes = Matrix::Zero(subjects, n_eta);
     std::vector<Matrix> roots(static_cast<std::size_t>(subjects));
     if (adaptive_) {
-      Rcpp::NumericMatrix starts(subjects, n_eta);
-      const Rcpp::List proposal = context_->laplace_proposal(
-        Rcpp::wrap(parameters.theta), starts, Rcpp::wrap(parameters.sigma),
-        Rcpp::wrap(parameters.omega), eta_maxit_, tolerance_);
-      const Rcpp::NumericMatrix proposal_modes = proposal["modes"];
-      modes = Eigen::Map<const Matrix>(
-        proposal_modes.begin(), proposal_modes.nrow(), proposal_modes.ncol());
-      const Rcpp::List root_list = proposal["roots"];
-      if (root_list.size() != subjects) {
+      Matrix starts = Matrix::Zero(subjects, n_eta);
+      const LaplaceProposalResult proposal = context_->laplace_proposal_native(
+        parameters, ConstMatrixView(starts.data(), starts.rows(), starts.cols()),
+        eta_maxit_, tolerance_, [] { Rcpp::checkUserInterrupt(); });
+      modes = proposal.modes;
+      if (proposal.roots.size() != static_cast<std::size_t>(subjects)) {
         throw std::runtime_error("Native GQ proposal count changed.");
       }
       for (int subject = 0; subject < subjects; ++subject) {
-        const Rcpp::NumericMatrix current_root = root_list[subject];
-        roots[static_cast<std::size_t>(subject)] = Eigen::Map<const Matrix>(
-          current_root.begin(), current_root.nrow(), current_root.ncol());
+        roots[static_cast<std::size_t>(subject)] =
+          proposal.roots[static_cast<std::size_t>(subject)];
       }
     } else {
       Matrix covariance = map_.omega_covariance(parameters);
@@ -231,7 +227,8 @@ class NativeGqCoordinator {
     }
     ++proposal_refreshes_;
     NativeGqEvaluation result = context_->quadrature(
-      parameters, nodes_, log_measure_, measure_sign_, modes, roots, gradient);
+      parameters, nodes_, log_measure_, measure_sign_, modes, roots, gradient,
+      [] { Rcpp::checkUserInterrupt(); });
     node_evaluations_ += result.node_evaluations;
     Vector prior_gradient;
     const double prior = map_.prior_nll(

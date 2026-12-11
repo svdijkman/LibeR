@@ -15,6 +15,33 @@ opportunities. No numerical defect is assumed merely because code is large.
 | E08 | LibeRator's assessment GUI prepared covariate policies but its worker dispatcher dropped them | Forward the exact policy list, retaining an empty list when absent | Mocked worker contract test reproduces the missing LOCF/max-age policy on the installed baseline and verifies forwarding/defaults |
 | E09 | LibeRator's regimen GUI prepared the residual-variability choice but its worker dispatcher always used the default | Forward the choice, retaining `FALSE` when absent | Baseline loses `TRUE`; regression checks requested TRUE, FALSE and absent values |
 | E10 | LibeRator submitted regimen work for the selected drug's latest assessment but compared completion against the latest assessment across every drug, discarding a valid result when another drug was assessed more recently | Use one drug-aware latest-assessment helper for submission and completion | Headless `testServer` regression reproduces rejection of a valid Drug A result after a Drug B assessment; the fix accepts it while continuing to reject a newer assessment for Drug A |
+| E11 | LibeRties admin mutation observers relied on hidden controls rather than checking authentication; forged Shiny inputs could reach user creation/update/token rotation/deletion or job cancellation before login | A headless admin service requires an explicit session authorization capability for every read/mutation, with sensitive renderers gated as well; existing throttle/idle logout stays in the Shiny adapter | `test-service-boundaries.R` denies every service operation without authorization and exercises a forged pre-login creation input through `shiny::testServer` |
+| E12 | LibeRary wrote a positive terminal article decision before catalogue publication; after publication failed, resume could reuse that decision without ever publishing the model | A positive decision is reusable only when its source fingerprint has a matching published manifest and model artifact; otherwise retry the pipeline using existing stage caches | `test-application-services.R` injects publication failure. The old workflow failed four assertions (publication count, reused state and missing model ID); repaired workflow retries publication and then permits ordinary resume |
+
+## Refactor-induced issues caught and corrected before completion
+
+These are not pre-existing product defects and are not counted as improvements
+to the original algorithms.
+
+- A native event-column adapter initially evaluated a subject-ID test and
+  `std::move(name)` in the same argument list. C++ argument ordering could move
+  the name first and disable subject-ID remapping. Compute the flag before the
+  move. The standard multi-subject estimation fixture exposed the error.
+- The first generated JavaScript bundles omitted the original IIFE's strict-mode
+  directive. The build now emits `"use strict";`; each workbench has a runtime
+  regression test for strict semantics as well as source/render equivalence.
+- Newly direct native GQ/Laplace proposal calls initially bypassed validation
+  previously performed by the R adapter. Dimensions and finite inputs are now
+  checked at the shared native service entry, preserving the original errors.
+  Malformed fixed-SIGMA and extra-THETA tests protect this boundary.
+- The standalone native optimizer initially imported an Eigen convenience header
+  that transitively depended on R. The R-independent compile gate caught it;
+  the double-only core now includes pure Eigen headers with the same licence
+  restriction, while R/AD adapters retain their established header order.
+- A LibeRator GUI regression test called a server-local model-restoration helper
+  after that operation moved into the therapy service. The test now sends the
+  actual `select_patient` workbench command and retains its persisted-model
+  restoration assertions; no production behavior was changed to accommodate it.
 
 Implementation entries will be added only when a defect is reproduced or its
 cause is established. Dependency extraction alone is not logged as a bug fix.

@@ -94,8 +94,9 @@ pretend to complete every area in the ecosystem.
 
 Progress and exact evidence are recorded in `IMPLEMENTATION-STATUS.md`.
 The implemented file/ownership map is in `MIGRATED-BOUNDARIES.md`.
-Concrete remaining source-to-service migrations across all six packages are in
-`REMAINING-MIGRATION-MAP.md`.
+The complete source-to-service migration map across all six packages is in
+`REMAINING-MIGRATION-MAP.md`; its continuation is implemented and summarized in
+`CONTINUATION-REPORT.md`.
 
 ## Reproducible checks
 
@@ -104,6 +105,12 @@ Concrete remaining source-to-service migrations across all six packages are in
   R lookup and implicit textual-include dependencies still require review.
 - `Rscript tools/architecture-check.R` rejects forbidden adapter dependencies in
   migrated services/repositories and reverse native-to-R includes.
+- `Rscript tools/architecture-service-check.R` enforces library/server boundaries;
+  `Rscript tools/architecture-application-check.R` enforces application,
+  repository and pure-projection dependencies. They share a parsed-R scanner.
+- `npm ci --ignore-scripts`, `npm run check` and `npm test` in `tools/frontend`
+  verify locked workbench builds and headless source/render/transport contracts.
+  Node is a development requirement only; package users load committed bundles.
 - `Rscript tools/native-program-check.R` compiles a standalone C++ program using
   only LibeRtAD's include directory; checks double evaluation, validation errors,
   and CppAD value/gradient/Hessian in the release configuration.

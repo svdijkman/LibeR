@@ -1,44 +1,7 @@
 # Enforced dependency rules for migrated boundaries. This is not a complete
 # dependency analyzer: native compilation and workflow tests complement it.
 root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
-calls_in <- function(expression) {
-  result <- character()
-  walk <- function(node) {
-    if (!is.call(node) && !is.expression(node) && !is.pairlist(node)) return(invisible(NULL))
-    if (is.call(node)) {
-      head <- node[[1L]]
-      if (is.symbol(head) && as.character(head) %in% c("::", ":::")) {
-        result <<- c(result, paste0(as.character(node[[2L]]), "::", as.character(node[[3L]])))
-      } else if (is.symbol(head)) result <<- c(result, as.character(head))
-      else if (is.call(head) && is.symbol(head[[1L]]) &&
-               as.character(head[[1L]]) %in% c("::", ":::")) {
-        result <<- c(result, paste0(as.character(head[[2L]]), "::", as.character(head[[3L]])))
-      }
-    }
-    for (i in seq_along(node)) {
-      if (identical(node[[i]], quote(expr = ))) next
-      walk(node[[i]])
-    }
-  }
-  walk(expression)
-  unique(result)
-}
-# Guard the guard: strings/comments must not create dependencies; qualified and
-# nested calls must still be detected.
-stopifnot(
-  all(c("shiny::reactive", "readRDS") %in% calls_in(parse(text = "f <- function() shiny::reactive(readRDS('x'))"))),
-  "shiny::reactive" %in% calls_in(parse(text = "factory <- shiny::reactive; factory(1)")),
-  !"shiny::reactive" %in% calls_in(parse(text = "x <- 'shiny::reactive()' # shiny::reactive()"))
-)
-check_r <- function(path, forbidden_namespaces, forbidden_calls) {
-  full <- file.path(root, path)
-  if (!file.exists(full)) stop("Missing architectural boundary: ", path, call. = FALSE)
-  calls <- calls_in(parse(full))
-  bare <- sub("^.*::", "", calls)
-  namespaces <- sub("::.*$", "", calls[grepl("::", calls, fixed = TRUE)])
-  bad <- unique(c(intersect(namespaces, forbidden_namespaces), intersect(bare, forbidden_calls)))
-  if (length(bad)) stop("Forbidden dependency in ", path, ": ", paste(bad, collapse = ", "), call. = FALSE)
-}
+source(file.path(root, "tools", "architecture-r-contracts.R"), local = TRUE)
 ui <- c("shiny", "reactR", "htmlwidgets", "htmltools")
 reactive <- c("reactive", "reactiveValues", "observe", "observeEvent", "reactiveVal", "renderUI", "renderReact")
 check_r("LibeRation/R/application-run-submission.R",
@@ -65,6 +28,63 @@ includes <- grep("^\\s*#\\s*include", lines, value = TRUE)
 if (any(grepl("Rcpp|Rinternals|Rembedded|cppad_r_output|program_r[.]hpp", includes))) {
   stop("Native program imports the R adapter.", call. = FALSE)
 }
+native_contracts <- c(
+  "LibeRtAD/inst/include/LibeRtAD/tape_native.hpp",
+  file.path("LibeRation/src", c(
+    "native_event_column.h", "native_numeric_view.h",
+    "native_optimizer_core.h", "native_optimizer_core.cpp",
+    "pk_engine_model_engine.h", "pk_engine_tape_state.h",
+    "pk_engine_eta_optimizer.h", "pk_engine_population_contract.h",
+    "pk_engine_stochastic_support.h", "pk_engine_subject_pool.h",
+    "pk_engine_weighted_support.h", "pk_engine_nonparametric.h",
+    "pk_engine_stochastic_transitions.h", "pk_engine_laplace_proposal.h",
+    "pk_engine_bayes_coordinator.h", "pk_engine_quadrature_kernel.h")))
+for (path in native_contracts) {
+  code <- paste(readLines(file.path(root, path), warn = FALSE), collapse = "\n")
+  code <- gsub("(?s)/\\*.*?\\*/|//[^\\n]*", "", code, perl = TRUE)
+  if (grepl("Rcpp::|\\bSEXP\\b|\\bR_xlen_t\\b|\\bR::|\\bRf_|\\bR_(Preserve|Release)Object", code, perl = TRUE) ||
+      grepl('#\\s*include[^\\n]*(Rcpp|Rinternals|cppad_r_output|program_r[.]hpp|LibeRtAD/eigen[.]hpp)', code, perl = TRUE)) {
+    stop("Native numerical contract imports/uses the R adapter: ", path, call. = FALSE)
+  }
+}
+first_cpp_data_member <- function(lines, class_name) {
+  # Inspect class-level declarations, not method bodies/prototypes. A lease
+  # must precede every data member, regardless of where methods are declared.
+  text <- paste(lines, collapse = "\n")
+  text <- gsub("(?s)/\\*.*?\\*/|//[^\\n]*", "", text, perl = TRUE)
+  text <- gsub('"(?:[^"\\\\]|\\\\.)*"', '""', text, perl = TRUE)
+  begin <- regexpr(paste0("class\\s+", class_name, "\\b[^;{]*\\{"), text, perl = TRUE)
+  if (begin[[1L]] < 0L) return(NA_character_)
+  text <- substring(text, begin[[1L]] + attr(begin, "match.length"))
+  depth <- 1L
+  statement <- ""
+  for (character in strsplit(text, "", fixed = TRUE)[[1L]]) {
+    if (character == "{") { depth <- depth + 1L; next }
+    if (character == "}") {
+      depth <- depth - 1L
+      if (depth == 0L) break
+      if (depth == 1L) statement <- ""
+      next
+    }
+    if (depth != 1L) next
+    statement <- paste0(statement, character)
+    if (character != ";") next
+    declaration <- trimws(gsub("\\b(public|private|protected)\\s*:", "", statement, perl = TRUE))
+    statement <- ""
+    if (!nzchar(declaration) || declaration == ";" ||
+        grepl("^(using|typedef|friend|static_assert)\\b", declaration)) next
+    without_templates <- declaration
+    while (grepl("<[^<>]*>", without_templates)) {
+      without_templates <- gsub("<[^<>]*>", "", without_templates)
+    }
+    # Ignore regular method declarations, including deleted copy operators.
+    # Function-pointer fields are deliberately not treated as methods.
+    if (grepl("\\(", without_templates) &&
+        !grepl("\\(\\s*[*&]", without_templates, perl = TRUE)) next
+    return(declaration)
+  }
+  NA_character_
+}
 for (name in c("pk_engine_stochastic_eta_context.h", "pk_engine_weighted_eta_context.h",
                "pk_engine_saem_context.h")) {
   context <- readLines(file.path(root, "LibeRation/src", name), warn = FALSE)
@@ -72,8 +92,12 @@ for (name in c("pk_engine_stochastic_eta_context.h", "pk_engine_weighted_eta_con
     stop("Persistent context bypasses its execution-input ownership lease: ", name,
          call. = FALSE)
   }
-  if (!grepl("private:\\s*RSubjectExecutionLease subject_lease_;",
-             paste(context, collapse = "\n"), perl = TRUE) ||
+  class_name <- switch(name,
+    "pk_engine_stochastic_eta_context.h" = "StochasticEtaCollection",
+    "pk_engine_weighted_eta_context.h" = "WeightedEtaCollection",
+    "pk_engine_saem_context.h" = "SaemFixedEtaCollection")
+  if (!identical(first_cpp_data_member(context, class_name),
+                 "RSubjectExecutionLease subject_lease_;") ||
       (name != "pk_engine_saem_context.h" &&
        !any(grepl("subject_pool_.reset();", context, fixed = TRUE)))) {
     stop("Persistent context must release its input lease last and join its workers: ",
@@ -81,6 +105,18 @@ for (name in c("pk_engine_stochastic_eta_context.h", "pk_engine_weighted_eta_con
   }
 }
 engine <- readLines(file.path(root, "LibeRation/src/pk_engine.cpp"), warn = FALSE)
+exports <- regmatches(paste(engine, collapse = "\n"),
+  gregexpr("(?s)\\[\\[Rcpp::export[^]]*\\]\\].*?\\{[^}]*\\}",
+           paste(engine, collapse = "\n"), perl = TRUE))[[1L]]
+for (export in exports) {
+  body <- sub("(?s)^.*?\\{(.*)\\}$", "\\1", export, perl = TRUE)
+  if (!grepl("^\\s*return liberation::r_api_[[:alnum:]_]+\\([^;]*\\);\\s*$", body, perl = TRUE)) {
+    stop("A PK engine export bypasses its grouped implementation boundary.", call. = FALSE)
+  }
+}
+if (length(exports) != sum(grepl("[[Rcpp::export", engine, fixed = TRUE))) {
+  stop("A PK engine export was not inspected by the architecture gate.", call. = FALSE)
+}
 lease_include <- grep('^#include "r_subject_execution_lease.h"', engine)
 engine_namespace <- grep("^namespace liberation", engine)
 if (length(lease_include) != 1L || !length(engine_namespace) ||

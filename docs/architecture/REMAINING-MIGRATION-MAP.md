@@ -1,9 +1,11 @@
-# Remaining migration map
+# Migration map (initially remaining; implemented in continuation)
 
-This is the concrete continuation of the target architecture, based on source
-inspection rather than file length. These items are **not implemented by the
-initial migration** unless explicitly marked in the implementation status.
-Existing algorithms, schemas and public functions remain the contract.
+This records the concrete continuation of the target architecture, based on
+source inspection rather than file length. The rows below were outstanding after
+the initial tranche and are now implemented; see `CONTINUATION-REPORT.md` for
+ownership and deliberate retained coupling, and `IMPLEMENTATION-STATUS.md` for
+verification status. Existing algorithms, schemas and public functions remain
+the contract. The original target/acceptance wording is retained for traceability.
 
 ## Numerical foundations and estimation
 
@@ -26,6 +28,8 @@ that protection. Extend lifetime tests to nested GQ/population handles and actua
 parallel/ODE-retaping paths rather than assuming identical ownership everywhere.
 
 ## LibeRation application and frontend
+
+Original target (now implemented; retained here as the acceptance contract):
 
 The submission and result-import services are migrated. Next isolate model-edit,
 diagnostic, report-evidence and selection operations from `zzz-gui-app.R`, with

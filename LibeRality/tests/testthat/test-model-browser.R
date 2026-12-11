@@ -86,9 +86,7 @@ test_that("LibeRation model versions can be imported without loading a catalogue
 
 test_that("workbench exposes the model browser and dedicated Model tab", {
   source <- paste(
-    readLines(system.file(
-      "htmlwidgets", "liberalityWorkbench.js", package = "LibeRality"
-    ), warn = FALSE),
+    .workbench_source_lines("LibeRality"),
     collapse = "\n"
   )
   expect_match(source, "Choose structural model", fixed = TRUE)

@@ -32,61 +32,66 @@ struct StochasticBayesParameters {
   double log_jacobian = 0.0;
 };
 
+// Both R adapters and native proposal consumers enforce the same read contract
+// before any point buffer writes. ETA values are visited in column-major order.
+inline void validate_stochastic_parameters_native(
+    const ConstVectorView<double>& theta, const ConstMatrixView& eta,
+    const ConstVectorView<double>& sigma, const ConstVectorView<double>& omega,
+    int n_theta, int n_eta, int n_sigma, int n_omega, int subjects) {
+  if (theta.size() != static_cast<std::size_t>(n_theta) ||
+      eta.nrow() != subjects || eta.ncol() != n_eta ||
+      sigma.size() != static_cast<std::size_t>(n_sigma) ||
+      omega.size() != static_cast<std::size_t>(n_omega)) {
+    throw std::invalid_argument("Persistent stochastic parameter dimensions changed.");
+  }
+  for (std::size_t index = 0; index < theta.size(); ++index) if (!std::isfinite(theta[index])) {
+    throw std::invalid_argument("Persistent stochastic THETAs must be finite.");
+  }
+  for (int column = 0; column < eta.ncol(); ++column) {
+    for (int row = 0; row < eta.nrow(); ++row) if (!std::isfinite(eta(row, column))) {
+      throw std::invalid_argument("Persistent stochastic ETAs must be finite.");
+    }
+  }
+  for (std::size_t index = 0; index < sigma.size(); ++index) if (!std::isfinite(sigma[index])) {
+    throw std::invalid_argument("Persistent stochastic SIGMAs must be finite.");
+  }
+  for (std::size_t index = 0; index < omega.size(); ++index) if (!std::isfinite(omega[index])) {
+    throw std::invalid_argument("Persistent stochastic OMEGAs must be finite.");
+  }
+}
+
+class RStochasticBayesConfigParser;
+class StochasticBayesMapConfig {
+ protected:
+  StochasticBayesMapConfig() = default;
+  friend class RStochasticBayesConfigParser;
+  std::vector<double> theta_base_, sigma_base_, omega_base_;
+  std::vector<int> theta_free_, sigma_free_, omega_free_;
+  std::vector<int> omega_rows_, omega_cols_;
+  std::vector<double> start_, lower_, upper_;
+  std::vector<PopulationPrior> priors_;
+  bool omega_full_ = false;
+  int n_eta_base_ = 0;
+
+  static std::vector<int> zero_based(std::vector<int> source) {
+    for (int& value : source) {
+      if (value < 1) {
+        throw std::invalid_argument("A native BAYES parameter index is invalid.");
+      }
+      --value;
+    }
+    return source;
+  }
+};
+
 // Parameter-map subset needed by the optimized random-walk BAYES sampler.
 // This mirrors .nm_outer_map() exactly but intentionally omits derivatives:
 // the Metropolis coordinator requires only decoded native values, bounds,
 // priors, and the transformation Jacobian.
-class StochasticBayesMap {
+class StochasticBayesMap : private StochasticBayesMapConfig {
  public:
-  explicit StochasticBayesMap(const Rcpp::List& config) {
-    theta_base_ = Rcpp::as<std::vector<double>>(config["theta"]);
-    sigma_base_ = Rcpp::as<std::vector<double>>(config["sigma"]);
-    omega_base_ = Rcpp::as<std::vector<double>>(config["omega"]);
-    theta_free_ = zero_based(Rcpp::as<std::vector<int>>(config["theta_free"]));
-    sigma_free_ = zero_based(Rcpp::as<std::vector<int>>(config["sigma_free"]));
-    omega_free_ = zero_based(Rcpp::as<std::vector<int>>(config["omega_free"]));
-    omega_full_ = Rcpp::as<bool>(config["omega_full"]);
-    omega_rows_ = zero_based(Rcpp::as<std::vector<int>>(config["omega_rows"]));
-    omega_cols_ = zero_based(Rcpp::as<std::vector<int>>(config["omega_cols"]));
-    n_eta_base_ = Rcpp::as<int>(config["n_eta_base"]);
-    start_ = Rcpp::as<std::vector<double>>(config["start"]);
-    lower_ = Rcpp::as<std::vector<double>>(config["lower"]);
-    upper_ = Rcpp::as<std::vector<double>>(config["upper"]);
-    const std::vector<int> prior_index = zero_based(
-      Rcpp::as<std::vector<int>>(config["prior_index"]));
-    const std::vector<std::string> prior_family =
-      Rcpp::as<std::vector<std::string>>(config["prior_family"]);
-    const std::vector<double> prior_mean =
-      Rcpp::as<std::vector<double>>(config["prior_mean"]);
-    const std::vector<double> prior_sd =
-      Rcpp::as<std::vector<double>>(config["prior_sd"]);
-    const std::vector<double> prior_shape =
-      Rcpp::as<std::vector<double>>(config["prior_shape"]);
-    const std::vector<double> prior_rate =
-      Rcpp::as<std::vector<double>>(config["prior_rate"]);
-    if (prior_family.size() != prior_index.size() ||
-        prior_mean.size() != prior_index.size() ||
-        prior_sd.size() != prior_index.size() ||
-        prior_shape.size() != prior_index.size() ||
-        prior_rate.size() != prior_index.size()) {
-      throw std::invalid_argument("Native BAYES prior mapping is inconsistent.");
-    }
-    for (std::size_t index = 0; index < prior_index.size(); ++index) {
-      priors_.push_back(PopulationPrior{
-        prior_index[index], prior_family[index], prior_mean[index],
-        prior_sd[index], prior_shape[index], prior_rate[index]
-      });
-    }
-    const std::size_t expected = theta_free_.size() + sigma_free_.size() +
-      (omega_full_ && !omega_free_.empty() ? omega_base_.size() :
-       omega_free_.size());
-    if (start_.size() != expected || lower_.size() != expected ||
-        upper_.size() != expected || n_eta_base_ < 0 ||
-        omega_rows_.size() != omega_base_.size() ||
-        omega_cols_.size() != omega_base_.size()) {
-      throw std::invalid_argument("Native BAYES parameter map is inconsistent.");
-    }
-  }
+  explicit StochasticBayesMap(StochasticBayesMapConfig config)
+      : StochasticBayesMapConfig(std::move(config)) {}
 
   std::size_t dimension() const { return start_.size(); }
   const std::vector<double>& start() const { return start_; }
@@ -432,23 +437,7 @@ class StochasticBayesMap {
   }
 
  private:
-  std::vector<double> theta_base_, sigma_base_, omega_base_;
-  std::vector<int> theta_free_, sigma_free_, omega_free_;
-  std::vector<int> omega_rows_, omega_cols_;
-  std::vector<double> start_, lower_, upper_;
-  std::vector<PopulationPrior> priors_;
-  bool omega_full_ = false;
-  int n_eta_base_ = 0;
 
-  static std::vector<int> zero_based(std::vector<int> source) {
-    for (int& value : source) {
-      if (value < 1) {
-        throw std::invalid_argument("A native BAYES parameter index is invalid.");
-      }
-      --value;
-    }
-    return source;
-  }
 };
 
 struct StochasticMuConfig {
@@ -459,40 +448,7 @@ struct StochasticMuConfig {
 
   StochasticMuConfig() = default;
 
-  StochasticMuConfig(
-      const Rcpp::List& config, int subjects, int n_eta) {
-    active = config.containsElementNamed("active") &&
-      Rcpp::as<bool>(config["active"]);
-    if (!active) return;
-    theta = Rcpp::as<std::vector<int>>(config["theta"]);
-    links = Rcpp::as<std::vector<std::string>>(config["links"]);
-    const Rcpp::List source = config["design_columns"];
-    if (theta.empty() || theta.size() != links.size() ||
-        source.size() != static_cast<int>(theta.size())) {
-      throw std::invalid_argument("Native BAYES MU configuration is inconsistent.");
-    }
-    design_columns.reserve(theta.size());
-    for (std::size_t column = 0; column < theta.size(); ++column) {
-      if (theta[column] < 1) {
-        throw std::invalid_argument("A native BAYES MU THETA index is invalid.");
-      }
-      --theta[column];
-      if (links[column] != "identity" && links[column] != "log") {
-        throw std::invalid_argument("A native BAYES MU link is invalid.");
-      }
-      Rcpp::NumericMatrix input = source[static_cast<int>(column)];
-      if (input.nrow() != subjects || input.ncol() != n_eta) {
-        throw std::invalid_argument("A native BAYES MU design has invalid dimensions.");
-      }
-      Matrix design(subjects, n_eta);
-      for (int row = 0; row < subjects; ++row) {
-        for (int effect = 0; effect < n_eta; ++effect) {
-          design(row, effect) = input(row, effect);
-        }
-      }
-      design_columns.push_back(std::move(design));
-    }
-  }
+
 
   Vector beta(const StochasticBayesParameters& parameters) const {
     Vector result(static_cast<Eigen::Index>(theta.size()));
@@ -550,166 +506,3 @@ struct NativeGqEvaluation {
   bool valid = false;
   long long node_evaluations = 0;
 };
-
-// CppAD's allocator needs a stable thread identity whenever independent ADFun
-// instances are evaluated concurrently.  Subject workers occupy slots 1..47;
-// the R/main thread remains slot zero.  The callbacks are process-global, but
-// parallel mode is enabled only for the bounded lifetime of a pool dispatch.
-inline thread_local std::size_t cppad_subject_thread_number = 0U;
-inline std::atomic<int> cppad_subject_parallel_dispatches{0};
-
-inline bool cppad_subject_in_parallel() {
-  return cppad_subject_parallel_dispatches.load(std::memory_order_acquire) > 0;
-}
-
-inline std::size_t cppad_subject_thread_num() {
-  return cppad_subject_thread_number;
-}
-
-inline void configure_cppad_subject_parallelism() {
-  static std::once_flag configured;
-  std::call_once(configured, []() {
-    CppAD::thread_alloc::parallel_setup(
-      CPPAD_MAX_NUM_THREADS, cppad_subject_in_parallel,
-      cppad_subject_thread_num);
-    CppAD::thread_alloc::hold_memory(true);
-  });
-}
-
-// A small persistent worker team for both direct-double stochastic kernels and
-// independent subject CppAD tapes.  Work is statically partitioned and every
-// result is reduced later on the main thread in subject order.  CppAD mode must
-// only be used when no ADFun pointer is shared between subjects because Forward
-// and Reverse mutate per-tape work state.
-class NativeSubjectPool {
- public:
-  explicit NativeSubjectPool(int workers)
-      : workers_(std::max(1, workers)), errors_(static_cast<std::size_t>(workers_)) {
-    threads_.reserve(static_cast<std::size_t>(workers_));
-    for (int worker = 0; worker < workers_; ++worker) {
-      threads_.emplace_back([this, worker]() { worker_loop(worker); });
-    }
-  }
-
-  ~NativeSubjectPool() {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      stopping_ = true;
-      ++generation_;
-    }
-    start_.notify_all();
-    for (std::thread& worker : threads_) {
-      if (worker.joinable()) worker.join();
-    }
-  }
-
-  NativeSubjectPool(const NativeSubjectPool&) = delete;
-  NativeSubjectPool& operator=(const NativeSubjectPool&) = delete;
-
-  template <class Function>
-  void run(std::size_t count, Function&& function) {
-    run_impl(count, std::forward<Function>(function), false);
-  }
-
-  template <class Function>
-  void run_cppad(std::size_t count, Function&& function) {
-    configure_cppad_subject_parallelism();
-    run_impl(count, std::forward<Function>(function), true);
-  }
-
-  long long dispatches() const { return dispatches_; }
-  long long cppad_dispatches() const { return cppad_dispatches_; }
-  int workers() const { return workers_; }
-
- private:
-  template <class Function>
-  void run_impl(std::size_t count, Function&& function, bool cppad) {
-    if (!count) return;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (active_ != 0) {
-        throw std::logic_error("The native subject pool cannot be nested.");
-      }
-      count_ = count;
-      task_ = std::forward<Function>(function);
-      cppad_task_ = cppad;
-      std::fill(errors_.begin(), errors_.end(), std::exception_ptr());
-      active_ = workers_;
-      ++generation_;
-      ++dispatches_;
-      if (cppad) {
-        ++cppad_dispatches_;
-        cppad_subject_parallel_dispatches.fetch_add(1, std::memory_order_release);
-      }
-    }
-    start_.notify_all();
-    {
-      std::unique_lock<std::mutex> lock(mutex_);
-      finished_.wait(lock, [this]() { return active_ == 0; });
-    }
-    if (cppad) {
-      cppad_subject_parallel_dispatches.fetch_sub(1, std::memory_order_release);
-    }
-    for (const std::exception_ptr& error : errors_) {
-      if (error) std::rethrow_exception(error);
-    }
-  }
-  int workers_ = 1;
-  std::vector<std::thread> threads_;
-  mutable std::mutex mutex_;
-  std::condition_variable start_;
-  std::condition_variable finished_;
-  bool stopping_ = false;
-  std::size_t generation_ = 0U;
-  std::size_t count_ = 0U;
-  int active_ = 0;
-  std::function<void(std::size_t)> task_;
-  bool cppad_task_ = false;
-  std::vector<std::exception_ptr> errors_;
-  long long dispatches_ = 0;
-  long long cppad_dispatches_ = 0;
-
-  void worker_loop(int worker) {
-    std::size_t observed_generation = 0U;
-    for (;;) {
-      std::function<void(std::size_t)> task;
-      std::size_t count = 0U;
-      bool cppad = false;
-      {
-        std::unique_lock<std::mutex> lock(mutex_);
-        start_.wait(lock, [&]() {
-          return stopping_ || generation_ != observed_generation;
-        });
-        if (stopping_) return;
-        observed_generation = generation_;
-        task = task_;
-        count = count_;
-        cppad = cppad_task_;
-      }
-      try {
-        if (cppad) cppad_subject_thread_number =
-          static_cast<std::size_t>(worker + 1);
-        const std::size_t begin = count * static_cast<std::size_t>(worker) /
-          static_cast<std::size_t>(workers_);
-        const std::size_t end = count * static_cast<std::size_t>(worker + 1) /
-          static_cast<std::size_t>(workers_);
-        for (std::size_t subject = begin; subject < end; ++subject) {
-          task(subject);
-        }
-      } catch (...) {
-        errors_[static_cast<std::size_t>(worker)] = std::current_exception();
-      }
-      cppad_subject_thread_number = 0U;
-      {
-        std::lock_guard<std::mutex> lock(mutex_);
-        --active_;
-        if (active_ == 0) finished_.notify_one();
-      }
-    }
-  }
-};
-
-// Persistent subject collection for stochastic estimators. Dynamic
-// observations/covariates are installed once and parameter/ETA point buffers
-// are reused across iterations. This is restricted to stable, non-retaping
-// optimized contexts by the R coordinator.

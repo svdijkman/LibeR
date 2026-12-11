@@ -96,9 +96,7 @@ test_that("audit artifact bundles reject unsafe filenames and damaged content", 
 
 test_that("workbench dialogs expose disabled-by-default audit controls", {
   script <- paste(
-    readLines(system.file(
-      "htmlwidgets", "liberWorkbench.js", package = "LibeRation"
-    ), warn = FALSE),
+    .workbench_source_lines("LibeRation"),
     collapse = "\n"
   )
   expect_match(script, "estimationAuditArtifacts = React.useState\\(false\\)")

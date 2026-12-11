@@ -1,6 +1,68 @@
 # Architectural migration status
 
-## 11 December 2026
+## Final continuation — 11 December 2026
+
+All rows of the six-package migration map are implemented. See
+`CONTINUATION-REPORT.md` for ownership and deliberately retained coupling, and
+`SOURCE-MIGRATION-INVENTORY.md` for line counts and native include order.
+
+| Final-source check | Result / evidence |
+| --- | --- |
+| Exact-source isolated installation | Passed; normal user libraries untouched |
+| Numerical baseline comparison | 22/22 bit-identical; `continuation-numerical-final.log` |
+| Standalone R-independent native foundations | Passed both executables; `continuation-native-standalone.log` |
+| Installed architecture suite across six packages | Passed, including expanded optimized/stochastic, ownership, GUI, queue and service tests; one existing platform-inapplicable isolation test skipped; `continuation-architecture-final.log` |
+| Cross-package real-worker integration | Passed; `continuation-integration-final.log` |
+| Frontend reproducibility and headless contracts | 43 tests passed; `continuation-frontend-tests.log` |
+| Full six-package CRAN-style / NOTE gate | Passed across the full run and corrected LibeRator recheck; no outstanding errors, warnings or unexplained NOTEs |
+
+Each numerical comparison is against that policy's own original baseline, not
+an assertion that different policies produce the same estimator output.
+
+| Estimator | NONMEM-compatible | LibeR-optimised |
+| --- | --- | --- |
+| FO | Bit-identical | Bit-identical |
+| FOCE | Bit-identical | Bit-identical |
+| FOCEI | Bit-identical | Bit-identical |
+| LAPLACE | Bit-identical | Bit-identical |
+| ITS | Bit-identical | Bit-identical |
+| GQ | Bit-identical | Bit-identical |
+| IMP | Bit-identical | Bit-identical |
+| SAEM | Bit-identical | Bit-identical |
+| BAYES | Bit-identical | Bit-identical |
+| NPML | Bit-identical | Bit-identical |
+| NPAG | Bit-identical | Bit-identical |
+
+The fixed-seed 100-subject gate compares objective and every THETA/OMEGA/SIGMA
+value byte-for-byte. Broader method/solver/covariance and malformed-input cases
+are covered by package tests, not asserted to be part of that 22-fit fixture.
+No new external NONMEM/nlmixr2 benchmark or real-browser layout run is claimed.
+
+Final package-check evidence:
+
+| Package | Authoritative log | Result |
+| --- | --- | --- |
+| LibeRtAD | `continuation-ci-final.log` | Pass; existing Eigen pragma NOTE; 492 test assertions passed |
+| LibeRation | `continuation-ci-final.log` | Pass; existing Windows big-object NOTE; 2,745 test assertions passed |
+| LibeRary | `continuation-ci-final.log` | Pass, status OK; 390 test assertions passed |
+| LibeRator | `continuation-ci-liberator-final.log` | Pass, status OK; 637 test assertions passed |
+| LibeRality | `continuation-ci-final.log` | Pass, status OK; 284 test assertions passed |
+| LibeRties | `continuation-ci-final.log` | Pass, status OK; full package tests passed |
+
+The full-run log intentionally retains its initial LibeRator failure: one test
+still called a removed server-local helper. The corrected test uses the real
+`select_patient` GUI event and preserves the model-restoration assertions. The
+complete LibeRator check then exited successfully; no production code or
+acceptance assertion was removed to make that test pass.
+
+Optional external comparators and browser tests remain explicitly skipped.
+CRAN-excluded tests are not counted as executed by the package checks; the
+separate installed architecture suite exercises the expanded optimized/stochastic
+tests outside CRAN mode. The compiler NOTE allowlist is unchanged.
+Final source cleanup removed only extra blank lines at EOF; reproducible
+frontend builds and all 43 headless tests were checked again afterwards.
+
+## Initial tranche — historical checkpoint evidence
 
 - Architectural baseline and target design established before implementation.
 - Baseline captured: 22 fixed-seed estimator/policy fits under the local toolchain.
@@ -81,15 +143,15 @@ bootstrap's 79 assertions in `executor-runtime-final.log`.
 Defects fixed are E01-E10 in `ERRORS-FIXED.md`. No performance improvement is
 claimed; candidate optimizations remain in `IMPROVEMENT-BACKLOG.md`.
 
-The target design lists subsequent migrations explicitly. The initial slices do
-not constitute completion of the full ecosystem redesign.
+At this checkpoint the initial slices did not constitute completion of the full
+migration. The continuation above implements the subsequent mapped boundaries.
 
 Code slices and corrections have separate local commits following the initial
 baseline checkpoint, on `codex/architecture-boundaries-20261211`. Unrelated
 pre-existing `.gitignore`, `Python/`, `pkpd-shiny/` and user documents were left
 untouched and uncommitted by this work.
 
-## Next implementation sequence
+## Original continuation sequence (now implemented)
 
 1. Native subject-data/configuration and shared weighted-support interfaces,
    retaining the now-explicit ownership, fused kernels and estimator policies.
@@ -101,8 +163,9 @@ untouched and uncommitted by this work.
    catalogue GUIs, followed by removal of obsolete compatibility facades.
 
 `MIGRATED-BOUNDARIES.md` documents implemented responsibilities and source files;
-`REMAINING-MIGRATION-MAP.md` maps the still-outstanding work to concrete sources,
-contracts and acceptance tests across all six packages.
+`REMAINING-MIGRATION-MAP.md` retains the original continuation contracts and
+acceptance criteria across all six packages; `CONTINUATION-REPORT.md` records
+their implementation.
 
 Package versions and released binaries have not been changed or published during
 this migration. Future release work must bump the affected package versions.

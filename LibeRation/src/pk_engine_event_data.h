@@ -70,19 +70,10 @@ class EventDataView {
     Iterator end() const { return Iterator(this, size()); }
 
    private:
-    std::string name_;
-    SEXP column_ = R_NilValue;
-    const double* real_data_ = nullptr;
-    const int* integer_data_ = nullptr;
-    const double* native_data_ = nullptr;
+    NativeEventColumn values_;
+    // These owners are adapters, never accessed by the numerical column.
+    std::shared_ptr<Rcpp::DataFrame> r_owner_;
     std::shared_ptr<const OwnedEventTable> native_owner_;
-    SEXPTYPE type_ = NILSXP;
-    int start_ = 0;
-    int rows_ = 0;
-    bool subject_view_ = false;
-    bool missing_ = false;
-    double fallback_;
-    bool allow_missing_;
   };
 
   EventDataView(const Rcpp::DataFrame& data)
@@ -163,60 +154,58 @@ class EventDataView {
 
 inline EventDataView::Column::Column(
     const EventDataView* view, std::string name, double fallback,
-    bool allow_missing)
-    : name_(std::move(name)), start_(view->start()),
-      rows_(view->nrows()), subject_view_(view->is_subject_view()),
-      missing_(!view->containsElementNamed(name_.c_str())),
-      fallback_(fallback), allow_missing_(allow_missing) {
+    bool allow_missing) {
+  using Storage = NativeEventColumn::Storage;
+  Storage storage = Storage::missing;
+  const double* real = nullptr;
+  const int* integer = nullptr;
+  bool missing = !view->containsElementNamed(name.c_str());
   if (view->native_) {
     native_owner_ = view->native_;
-    auto found = native_owner_->columns.find(name_);
-    missing_ = found == native_owner_->columns.end();
-    if (missing_ && !allow_missing_) {
+    auto found = native_owner_->columns.find(name);
+    missing = found == native_owner_->columns.end();
+    if (missing && !allow_missing) {
       throw std::invalid_argument(
-        "PRED input '" + name_ + "' is not present in the native dataset.");
+        "PRED input '" + name + "' is not present in the native dataset.");
     }
-    if (!missing_) native_data_ = found->second.data();
-    return;
-  }
-  if (!missing_) column_ = view->column(name_);
-  if (missing_ && !allow_missing_) {
-    throw std::invalid_argument(
-      "PRED input '" + name_ + "' is not present in the dataset.");
-  }
-  if (!missing_) {
-    type_ = static_cast<SEXPTYPE>(TYPEOF(column_));
-    // Resolve ALTREP and cache a read-only address once, on R's main thread.
-    // The retained RObject protects the backing vector for this view's whole
-    // lifetime. Subsequent row access therefore performs no Rcpp wrapper
-    // construction and no R API call.
-    if (type_ == REALSXP) {
-      real_data_ = REAL_RO(column_);
-    } else if (type_ == INTSXP || type_ == LGLSXP) {
-      integer_data_ = INTEGER_RO(column_);
+    if (!missing) {
+      real = found->second.data();
+      storage = Storage::real;
+    }
+  } else {
+    r_owner_ = view->data_;
+    SEXP column = R_NilValue;
+    if (!missing) column = view->column(name);
+    if (missing && !allow_missing) {
+      throw std::invalid_argument(
+        "PRED input '" + name + "' is not present in the dataset.");
+    }
+    if (!missing) {
+      const SEXPTYPE type = static_cast<SEXPTYPE>(TYPEOF(column));
+      // Resolve ALTREP and cache a read-only address once, on R's main thread.
+      // Retain the parent frame for the column's lifetime; row access is native.
+      storage = Storage::unsupported;
+      if (type == REALSXP) {
+        real = REAL_RO(column);
+        storage = Storage::real;
+      } else if (type == INTSXP || type == LGLSXP) {
+        integer = INTEGER_RO(column);
+        storage = Storage::integer;
+      }
     }
   }
+  const bool subject_id = view->is_subject_view() && name == ".ID_INDEX";
+  values_ = NativeEventColumn(
+    storage, real, integer, view->start(), view->nrows(),
+    subject_id, fallback,
+    NA_INTEGER, NA_REAL, std::move(name));
 }
 
 inline double EventDataView::Column::operator[](int row) const {
-  if (row < 0 || row >= rows_) {
-    throw std::out_of_range("Event-data row is outside the active column view.");
-  }
-  if (subject_view_ && name_ == ".ID_INDEX") {
-    return 1.0;
-  }
-  if (missing_) return fallback_;
-  const int source = start_ + row;
-  if (native_data_) return native_data_[source];
-  if (type_ == REALSXP) return real_data_[source];
-  if (type_ == INTSXP || type_ == LGLSXP) {
-    const int value = integer_data_[source];
-    return value == NA_INTEGER ? NA_REAL : static_cast<double>(value);
-  }
-  throw std::invalid_argument("Event-data column '" + name_ + "' must be numeric.");
+  return values_[row];
 }
 
-inline int EventDataView::Column::size() const { return rows_; }
+inline int EventDataView::Column::size() const { return values_.size(); }
 
 // Retains the canonical data frame once and describes every contiguous subject
 // with two integers.  The R-side environment owns this external pointer, while

@@ -9,19 +9,21 @@ library <- normalizePath(sub("--library=", "", library_arg, fixed = TRUE),
                          winslash = "/", mustWork = TRUE)
 source(file.path("tools", "refactor-validation.R"), local = TRUE)
 .libPaths(unique(c(library, .libPaths())))
-for (package in c("LibeRtAD", "LibeRation", "LibeRties", "LibeRality", "LibeRator")) {
+for (package in c("LibeRtAD", "LibeRation", "LibeRties", "LibeRality", "LibeRator", "LibeRary")) {
   loadNamespace(package, lib.loc = library)
   .liber_refactor_assert_library(package, library)
 }
 filters <- list(
   LibeRtAD = "program-boundary|installed-headers",
-  LibeRation = paste(c("application-run", "native-context-lifetime", "workspace",
-                       "stochastic-native-optimization", "^gui$", "gui-async"),
+  LibeRation = paste(c("application-run", "application-operations", "native-context-lifetime", "workspace",
+                       "stochastic-native-optimization", "optimized-numerics",
+                       "native-boundary-contracts", "^gui$", "gui-async"),
                      collapse = "|"),
-  LibeRties = paste(c("executor-runtime", "job-repository", "scheduler", "systemd",
+  LibeRties = paste(c("executor-runtime", "job-repository", "service-boundaries", "scheduler", "systemd",
                       "local-worker", "security", "process-supervisor"), collapse = "|"),
-  LibeRality = "gui-argument-forwarding",
-  LibeRator = "gui-argument-forwarding|gui-regimen-reconciliation"
+  LibeRality = "gui-argument-forwarding|application-services",
+  LibeRator = "gui-argument-forwarding|gui-regimen-reconciliation|application-services",
+  LibeRary = "application-services"
 )
 for (package in names(filters)) {
   message("Architecture contracts: ", package)

@@ -8,6 +8,7 @@
 #define NDEBUG
 #endif
 #include <LibeRtAD/program_native.hpp>
+#include <LibeRtAD/tape_native.hpp>
 #pragma pop_macro("NDEBUG")
 
 #include <cstring>
@@ -82,6 +83,38 @@ int main() {
   require(value.size() == 1 && value[0] == 6.0, "Native AD value is incorrect.");
   require(gradient.size() == 1 && gradient[0] == 5.0, "Native AD gradient is incorrect.");
   require(hessian.size() == 1 && hessian[0] == 2.0, "Native AD Hessian is incorrect.");
+
+  // The persistent tape service, not an R wrapper, owns recording and derivative
+  // state. Changing a dynamic input must not require another program or tape.
+  auto owner = std::make_shared<const libertad::NativeProgram>(ir);
+  auto tape = libertad::record_program_tape(
+    owner, std::vector<double>{1.25, 2.0},
+    std::vector<std::string>{"X"}, std::vector<std::string>{"PRODUCT"}, true);
+  owner.reset();
+  require(libertad::tape_forward_zero(*tape, {1.25})[0] == expected,
+          "Persistent native tape lost its program owner.");
+  libertad::tape_new_dynamic(*tape, {3.0});
+  const double dynamic_expected = std::exp(1.25) * 3.0;
+  require(libertad::tape_forward_zero(*tape, {1.25})[0] == dynamic_expected,
+          "Persistent native dynamic update is incorrect.");
+  require(libertad::tape_jacobian(*tape, {1.25})[0] == dynamic_expected,
+          "Persistent native tape Jacobian is incorrect.");
+  require(libertad::tape_hessian(*tape, {1.25})[0] == dynamic_expected,
+          "Persistent native tape Hessian is incorrect.");
+  bool missing_owner = false, wrong_recording_point = false, duplicate_domain = false;
+  try {
+    libertad::record_program_tape(std::shared_ptr<const libertad::NativeProgram>(),
+                                 {1.25, 2.0}, {"X"}, {"PRODUCT"}, false);
+  } catch (const std::invalid_argument&) { missing_owner = true; }
+  try {
+    libertad::record_program_tape(tape->program, {1.25}, {"X"}, {"PRODUCT"}, false);
+  } catch (const std::invalid_argument&) { wrong_recording_point = true; }
+  try {
+    libertad::record_program_tape(tape->program, {1.25, 2.0},
+                                 {"X", "X"}, {"PRODUCT"}, false);
+  } catch (const std::invalid_argument&) { duplicate_domain = true; }
+  require(missing_owner && wrong_recording_point && duplicate_domain,
+          "Standalone tape construction bypassed boundary validation.");
 
   bool wrong_inputs = false, missing_output = false, invalid_reference = false;
   try { program.eval_all(std::vector<double>{1}); }

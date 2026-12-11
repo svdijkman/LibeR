@@ -23,7 +23,7 @@ namespace_references <- function(expression) {
 records <- lapply(packages, function(package) {
   base <- file.path(root, package)
   description <- read.dcf(file.path(base, "DESCRIPTION"))
-  roots <- c("R", "src", "inst/htmlwidgets")
+  roots <- c("R", "src", "inst/htmlwidgets", "inst/workbench-src")
   if (identical(package, "LibeRtAD")) roots <- c(roots, "inst/include/LibeRtAD")
   files <- sort(unique(unlist(lapply(file.path(base, roots), function(path) {
     if (!dir.exists(path)) return(character())

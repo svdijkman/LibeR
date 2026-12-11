@@ -116,9 +116,7 @@ test_that("NONMEM output parser normalizes estimates and ETAs", {
 
 test_that("external engine selection is present in both workbench dialogs", {
   script <- paste(
-    readLines(system.file(
-      "htmlwidgets", "liberWorkbench.js", package = "LibeRation"
-    ), warn = FALSE), collapse = "\n"
+    .workbench_source_lines("LibeRation"), collapse = "\n"
   )
   expect_match(script, "estimationEngine = React.useState\\(\"liber\"\\)")
   expect_match(script, "simulationEngine = React.useState\\(\"liber\"\\)")

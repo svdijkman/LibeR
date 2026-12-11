@@ -27,6 +27,11 @@ architecture_status <- system2(
 if (!identical(architecture_status, 0L)) {
   stop("Architectural dependency validation failed.", call. = FALSE)
 }
+for (gate in c("architecture-service-check.R", "architecture-application-check.R")) {
+  status <- system2(file.path(R.home("bin"), "Rscript"),
+                    file.path(root, "tools", gate))
+  if (!identical(status, 0L)) stop("Architectural contract failed: ", gate, call. = FALSE)
+}
 native_boundary_status <- system2(
   file.path(R.home("bin"), "Rscript"),
   file.path(root, "tools", "native-program-check.R")

@@ -26,4 +26,17 @@ if (!identical(status, 0L)) stop("Native program compilation failed.")
 status <- system2(executable)
 if (!identical(status, 0L)) stop("Native program execution failed.")
 message("Standalone native program boundary passed (no R/Rcpp include or link flags).")
+numerical <- tempfile("liber-native-numerical-", fileext = if (.Platform$OS.type == "windows") ".exe" else "")
+on.exit(unlink(numerical, force = TRUE), add = TRUE)
+status <- system2(compiler, c(
+  "-std=c++17", "-O2", "-I", shQuote(file.path(root, "LibeRtAD", "inst", "include")),
+  "-I", shQuote(file.path(root, "LibeRation", "src")),
+  shQuote(file.path(root, "LibeRation", "tests", "native", "numerical-boundaries.cpp")),
+  shQuote(file.path(root, "LibeRation", "src", "native_optimizer_core.cpp")),
+  "-o", shQuote(numerical)
+))
+if (!identical(status, 0L)) stop("Native numerical-contract compilation failed.")
+status <- system2(numerical)
+if (!identical(status, 0L)) stop("Native numerical-contract execution failed.")
+message("Standalone native model/data/tape/ETA/weighted-support/nonparametric/optimizer contracts passed.")
 })

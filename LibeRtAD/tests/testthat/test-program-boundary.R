@@ -15,3 +15,12 @@ test_that("program interoperability is separate from the native evaluator", {
   expect_true(any(grepl("#include <LibeRtAD/program_r.hpp>", facade, fixed = TRUE)))
   expect_false(any(grepl("eval_all|switch \\(n[.]op\\)", facade)))
 })
+
+test_that("tape recording and derivative execution are native services", {
+  include <- system.file("include", "LibeRtAD", package = "LibeRtAD")
+  native <- readLines(file.path(include, "tape_native.hpp"), warn = FALSE)
+  expect_false(any(grepl("#include.*(Rcpp|program_r|cppad_r_output|R_ext)", native)))
+  expect_false(any(grepl("Rcpp::|SEXP|R_PreserveObject|R_ReleaseObject", native)))
+  expect_true(any(grepl("struct BasicTapeHandle", native, fixed = TRUE)))
+  expect_true(any(grepl("record_program_tape", native, fixed = TRUE)))
+})

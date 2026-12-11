@@ -1,0 +1,513 @@
+{
+  "LibeRation": {
+    "empty-light": {
+      "render": "1d54e10c758a921185af7fa688b2d0a8d3c6edc1902c419bac62b5703345b2b7",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "empty-dark": {
+      "render": "8a850c99377b86f321adafd200b1316ea2e3f868a8068dbd26e98637614606a8",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-jobs": {
+      "render": "0a85332ee8e547d64b112bbae1950c72d8d07d698e007079e865191e74807a36",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-data": {
+      "render": "6478b5c95dd8aa36b6ee0b1eae7c137084cbe3be0e966aaf817ae3f36759fd4a",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "diagnostic-gof": {
+      "render": "8ef382f0c84caca645310a1653199d7fd8a3a388be26967e4dea00af9093198d",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "1a24f124384669dc58a3cb2fbb1bf109dd8efba0927ad12e44fef302a3a602c6",
+      "listenersAfterUnmount": []
+    },
+    "diagnostic-vpc": {
+      "render": "33547def4cb1fe174668453679a9985de2e7f443cb64ee1439ef9b7e9831fe59",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "442966fbd14c2a8dbcc809b585c34909511f99930b63e5da4d1477d50e891323",
+      "listenersAfterUnmount": []
+    },
+    "diagnostic-hmm": {
+      "render": "718ffcc5cc07d5055219460e7054f460cbd1f0db1d2a89b6214bc5e025653ab4",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4868f96a566ba3a1fb8802bd24b150fcd3c8d1635bd57f643cff48a31aea9f49",
+      "listenersAfterUnmount": []
+    },
+    "diagnostic-kalman": {
+      "render": "3a0a32261cc38f1e15613837cc1c69ee66e319ac47be9f9d05061f9b701e70f9",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "731c03a4365f0fa2180a27448ae10458e96a27b089254d19bdbed39411279a42",
+      "listenersAfterUnmount": []
+    },
+    "projection-run1": {
+      "render": "ae922dc96cf753945157da4a51976dcd85fe16d53ac5da91679e7d86d72d14d0",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "projection-run2": {
+      "render": "0ac25228de24ea213cab8e4e7153bf8622e3fc9ed52b8276ba90a18712842e9e",
+      "handlers": [
+        "liber-ollama-ai",
+        "liber-report-directory",
+        "liber-report-document",
+        "liber-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    }
+  },
+  "LibeRality": {
+    "empty-light": {
+      "render": "f18e101a04874708709bbfba3ab2b6938964da603b6ef3f954cd33b64b02c11f",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "empty-dark": {
+      "render": "06288b8a1cc8cf13dbb88e36dc37c02cccbc86798d8f64eb8dae54224dcc158b",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-model": {
+      "render": "1ea77975ce1f2a3e87b09e7b5f3a21f6fc63e251a0b24f0b1e3a0b9ff79e000d",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-schedule": {
+      "render": "c0fd6bd1d27ca5416d0c41f671aa4511028fd85f9c14ab3d18eab80f96bd97e6",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-objectives": {
+      "render": "13d6d796376f6b466313881fd0333d88d56f1b6f2e863f57973d9f2b0dbb8028",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-precision": {
+      "render": "853b28f415e2629c4b728d1d163de7f219587d3e9498aad713758ebb221074a2",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-simulation": {
+      "render": "66cf06bcd1eb248e1790f447f807d93563251c943d7925b3214d1cf350f3c885",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-robustness": {
+      "render": "706022dbacb223f31dce981ef19d0e169ab6d84941f8d583c85ccef7f5c8c034",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "tab-optimisation": {
+      "render": "0ca5732e3879cab98d098df846df0119e955aef8566a59c32857c8830150e77c",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "dialog-identity": {
+      "render": "3165147c22acb2543d9d22db79ff1960084b990883a5fcbbf1ff07cd29d0e83e",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "dialog-criterion-help": {
+      "render": "3ec7bd70946e1767d3106bea411130a83bd6792fb9c876f6be02ee045e6a00e8",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    },
+    "dialog-wizard": {
+      "render": "870494176510f033e383df9dc09699947abf1650f3df8ec67f5873a36cb903a2",
+      "handlers": [
+        "liberality-model-browser"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": [
+        [
+          "document:shiny:connected",
+          1
+        ]
+      ]
+    }
+  },
+  "LibeRator": {
+    "empty-light": {
+      "render": "f4a64281fb32cc52f6a7c16d777ea0d143771f42f48a8a7bc02532e671e18460",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "empty-dark": {
+      "render": "e9cc239c594f81a1724e1a5b9ff63a4121dd32655f2a1fef4c689a764c64e427",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-posterior": {
+      "render": "0a1b672276699e28324c905332cf357667cf78e88d24831649617efd41a6b0be",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-regimens": {
+      "render": "8bd97f293cb172b7a297ef34afeb4adbe2549c3cd6e72c91818849c0fff89944",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-forecast": {
+      "render": "b293bd104a21ff07158ffd69a55b11d1261f4eafa45701b3272a5b58718bc38a",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-evidence": {
+      "render": "f60c9be5967bd1b87c08de667e4d54896ca141f5c94ddecf116ca0d3a6c8dc65",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "dialog-patient": {
+      "render": "083f9870a1e8750428fd4f32db01c2da47b954e56f13f0a62cf1320e0337383d",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "dialog-medication": {
+      "render": "54dfa1a6cc55266b2fc69212ebd2ee33058f90a772aeadd245ca545669d4f443",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "dialog-assessment_static": {
+      "render": "4cfd64e8c2b0741b706c1ffc2367bbccbbc33f745120dfcd9f3df693c11f676d",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "dialog-endpoint_library": {
+      "render": "f1a3f8ac733134409336239380e27a140ae35e1229ae2f98b9c44dd82e5c9985",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "dialog-model_library": {
+      "render": "dc54353a1ee19d65651d694a02aca6d9bef3176a6faa445a71779bf198f94e8d",
+      "handlers": [],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    }
+  },
+  "LibeRtAD": {
+    "empty-light": {
+      "render": "79ec39b96c1f1fbee2ac24cd4ef610bba9b91644e28050162a8ba717729aff0c",
+      "handlers": [
+        "libertad-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "empty-dark": {
+      "render": "5c64f6cf21a61c78e945cecd2149c2088e679d3b0a60e8b0fdcf5c133afbbc8c",
+      "handlers": [
+        "libertad-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-accuracy": {
+      "render": "213c4bbd0d38139d4256681254f436566b668ac2d0d8adbc0eb0f1857eb15fcb",
+      "handlers": [
+        "libertad-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    },
+    "tab-log": {
+      "render": "6e2cf269bacf3ecf702e88b2a4eefdb06d823c200efecb6c8c0f178729abfa85",
+      "handlers": [
+        "libertad-workbench-patch"
+      ],
+      "inputs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "listenersAfterUnmount": []
+    }
+  },
+  "patchReplay": [
+    {},
+    {
+      "jobs": [
+        {
+          "id": "job1",
+          "status": "running"
+        }
+      ],
+      "job_log": [
+        "started"
+      ],
+      "server": {
+        "status": "online"
+      }
+    },
+    {
+      "jobs": [
+        {
+          "id": "job1",
+          "status": "running"
+        }
+      ],
+      "job_log": [
+        "started"
+      ],
+      "server": {
+        "status": "online"
+      },
+      "run": "run1",
+      "diagnostics": {
+        "available": {
+          "vpc": true
+        },
+        "vpc": {
+          "image": "vpc1"
+        }
+      }
+    },
+    {
+      "jobs": [
+        {
+          "id": "job1",
+          "status": "running"
+        }
+      ],
+      "job_log": [
+        "started"
+      ],
+      "server": {
+        "status": "online"
+      },
+      "run": "run1",
+      "diagnostics": {
+        "available": {
+          "vpc": true,
+          "npc": true
+        },
+        "vpc": {
+          "image": "vpc1"
+        },
+        "npc": {
+          "image": "npc1"
+        }
+      }
+    },
+    {
+      "jobs": [
+        {
+          "id": "job1",
+          "status": "running"
+        }
+      ],
+      "job_log": [
+        "started"
+      ],
+      "server": {
+        "status": "online"
+      },
+      "run": "run2",
+      "diagnostics": {
+        "available": {
+          "npde": true
+        },
+        "npde": {
+          "image": "npde2"
+        }
+      }
+    },
+    {
+      "jobs": [
+        {
+          "id": "job1",
+          "status": "running"
+        }
+      ],
+      "job_log": [
+        "started"
+      ],
+      "server": {
+        "status": "online"
+      },
+      "run": "run2",
+      "diagnostics": {
+        "available": {
+          "npde": true
+        },
+        "npde": {
+          "image": "npde2"
+        }
+      },
+      "fit_run": "run2",
+      "fit": {
+        "available": true,
+        "ofv": 42
+      }
+    },
+    {
+      "jobs": [],
+      "job_log": [],
+      "server": {
+        "status": "offline"
+      },
+      "run": "run2",
+      "diagnostics": {
+        "available": {
+          "npde": true
+        },
+        "npde": {
+          "image": "npde2"
+        }
+      },
+      "fit_run": "run2",
+      "fit": {
+        "available": true,
+        "ofv": 42
+      }
+    }
+  ]
+}

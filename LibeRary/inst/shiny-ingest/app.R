@@ -741,6 +741,9 @@ ui <- fluidPage(
 
 server <- function(input, output, session) {
   job_supervisor <- reactiveVal(NULL)
+  session_jobs <- getFromNamespace(".library_ingest_session", "LibeRary")(
+    get = function() isolate(job_supervisor()), set = function(value) job_supervisor(value)
+  )
   log_path <- reactiveVal("")
   progress_path <- reactiveVal("")
   last_log_lines <- reactiveVal(0L)
@@ -1082,21 +1085,12 @@ server <- function(input, output, session) {
   }
 
   handle_job_completion <- function(prog, log_lines = character()) {
-    if (is.null(prog) || !(prog$status %in% c("done", "error", "cancelled"))) {
-      return(invisible(NULL))
-    }
-    completion_key <- paste(
-      prog$status,
-      prog$updated_at %||% "",
-      prog$message %||% "",
-      sep = "|"
+    completion <- getFromNamespace(".library_ingest_completion_projection", "LibeRary")(
+      prog, last_completion_key()
     )
-    if (identical(completion_key, last_completion_key())) {
-      return(invisible(NULL))
-    }
-    last_completion_key(completion_key)
-
-    if (prog$status %in% c("done", "cancelled")) {
+    if (is.null(completion)) return(invisible(NULL))
+    last_completion_key(completion$key)
+    if (isTRUE(completion$refresh)) {
       refresh_after_job()
       n <- parse_pubmed_count(prog$message, log_lines)
       if (!is.na(n)) {
@@ -1173,22 +1167,8 @@ server <- function(input, output, session) {
       return(invisible(FALSE))
     }
     progress_state(prog)
-    batch <- prog$batch %||% prog
-    session$sendCustomMessage("setProgress", list(
-      scope = "batch",
-      value = round(100 * as.numeric(batch$value %||% 0)),
-      message = batch$message %||% "",
-      status = batch$status %||% prog$status %||% "running"
-    ))
-    current <- prog$current %||% NULL
-    if (!is.null(current)) {
-      session$sendCustomMessage("setProgress", list(
-        scope = "current",
-        value = round(100 * as.numeric(current$value %||% 0)),
-        message = current$message %||% "",
-        status = current$status %||% "idle"
-      ))
-    }
+    messages <- getFromNamespace(".library_ingest_progress_projection", "LibeRary")(prog)
+    for (message in messages) session$sendCustomMessage("setProgress", message)
     invisible(TRUE)
   }
 
@@ -1201,61 +1181,13 @@ server <- function(input, output, session) {
   }
 
   finalize_background_worker <- function(paths, prog, log_lines = character()) {
-    sup <- job_supervisor()
-    if (is.null(sup) || sup$is_alive()) return(invisible(FALSE))
-
-    child_lines <- tryCatch(
-      c(sup$read_all_output_lines(), sup$read_all_error_lines()),
-      error = function(e) character()
-    )
-    child_lines <- child_lines[nzchar(trimws(child_lines))]
-    missing_pdf_font <- grepl(
-      "^PDF error: No display font for '(Symbol|ArialUnicode)'$",
-      trimws(child_lines)
-    )
-    if (any(missing_pdf_font)) {
-      cat(
-        sprintf(
-          "[%s] WARN: PDF referenced an unavailable display font; pages were rendered, but affected symbols may require review.\n",
-          format(Sys.time(), "%H:%M:%S")
-        ),
-        file = paths$log, append = TRUE
-      )
-      child_lines <- child_lines[!missing_pdf_font]
-    }
-    if (length(child_lines)) {
-      cat(paste0("[background] ", child_lines, "\n"), file = paths$log, append = TRUE)
-    }
-
-    current <- ingest_read_progress(paths$progress)
-    if (!is.null(current) && identical(current$status, "cancelled")) {
-      job_supervisor(NULL)
-      log_lines <- flush_job_output(paths)
-      handle_job_completion(current, log_lines)
-      send_progress_state(current)
-      return(invisible(TRUE))
-    }
-    result <- tryCatch(sup$get_result(), error = identity)
-    terminal <- !is.null(current) && current$status %in% c("done", "error", "cancelled")
-    if (inherits(result, "error")) {
-      message <- paste("Background worker failed:", conditionMessage(result))
-      if (!terminal) ingest_write_progress(paths$progress, 0, message, status = "error")
-      cat(sprintf("[%s] ERROR: %s\n", format(Sys.time(), "%H:%M:%S"), message),
-          file = paths$log, append = TRUE)
+    outcome <- session_jobs$collect(paths, notify = function(message) {
       showNotification(message, type = "error", duration = 12)
-    } else if (is.list(result) && identical(result$ok, FALSE)) {
-      message <- as.character(result$error %||% "The background job failed.")
-      if (!terminal) ingest_write_progress(paths$progress, 0, message, status = "error")
-      showNotification(message, type = "error", duration = 12)
-    } else if (!terminal) {
-      ingest_write_progress(paths$progress, 1, "Complete", status = "done")
-    }
-
-    job_supervisor(NULL)
-    refreshed <- ingest_read_progress(paths$progress)
+    })
+    if (!isTRUE(outcome$completed)) return(invisible(FALSE))
     log_lines <- flush_job_output(paths)
-    handle_job_completion(refreshed, log_lines)
-    send_progress_state(refreshed)
+    handle_job_completion(outcome$progress, log_lines)
+    send_progress_state(outcome$progress)
     invisible(TRUE)
   }
 
@@ -1316,17 +1248,7 @@ server <- function(input, output, session) {
     }
 
     if (requireNamespace("callr", quietly = TRUE)) {
-      worker <- getFromNamespace("ingest_gui_background_worker", "LibeRary")
-      bg <- tryCatch(
-        callr::r_bg(
-          func = worker,
-          args = list(params = params),
-          supervise = TRUE,
-          stdout = "|",
-          stderr = "|"
-        ),
-        error = identity
-      )
+      bg <- tryCatch(session_jobs$start(params), error = identity)
       if (inherits(bg, "error")) {
         message <- paste("Unable to start background worker:", conditionMessage(bg))
         ingest_write_progress(paths$progress, 0, message, status = "error")
@@ -1336,12 +1258,6 @@ server <- function(input, output, session) {
         sync_job_ui(paths)
         return(invisible(NULL))
       }
-      if (requireNamespace("LibeRties", quietly = TRUE)) {
-        bg <- LibeRties::ls_supervise_process(
-          bg, label = paste("LibeRary", job, "GUI job")
-        )
-      }
-      job_supervisor(bg)
     } else {
       showNotification("callr not installed — running synchronously (UI may freeze).", type = "warning", duration = 8)
       LibeRary::ingest_gui_worker(params)
@@ -1408,11 +1324,8 @@ server <- function(input, output, session) {
   })
 
   observeEvent(input$stop_job_btn, {
-    sup <- isolate(job_supervisor())
     paths <- isolate(gui_paths())
-    cancel <- getFromNamespace(".ingest_gui_cancel_worker", "LibeRary")(
-      sup, paths$progress, paths$log, "Cancelled by user"
-    )
+    cancel <- session_jobs$cancel(paths)
     if (!isTRUE(cancel$cancelled)) {
       showNotification(cancel$message, type = "warning", duration = 8)
       return()

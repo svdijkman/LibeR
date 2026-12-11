@@ -14,7 +14,7 @@ test_that("the LibeR dove is shared by the favicon and workbench header", {
   expect_identical(payload$icon, icon_url)
 
   widget_source <- paste(
-    readLines(system.file("htmlwidgets", "liberalityWorkbench.js", package = "LibeRality"), warn = FALSE),
+    .workbench_source_lines("LibeRality"),
     collapse = "\n"
   )
   expect_match(widget_source, 'props.icon ? e("img", { src: props.icon', fixed = TRUE)

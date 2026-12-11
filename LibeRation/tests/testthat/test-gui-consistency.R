@@ -1,8 +1,5 @@
 test_that("modelling GUI retains shared theme and accessible dialogs", {
-  script <- paste(readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  ), collapse = "\n")
+  script <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   css <- paste(readLines(
     system.file("htmlwidgets", "liberWorkbench.css", package = "LibeRation"),
     warn = FALSE

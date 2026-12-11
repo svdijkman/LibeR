@@ -183,10 +183,10 @@ LibeRQueue <- R6::R6Class(
           }
         }
       }
-      updated <- .ls_update_meta(job_dir, list(
+      updated <- .ls_job_lifecycle(job_dir)$transition("cancel", list(
         status = "cancelled", finished = .ls_now(), error = "Cancelled by user."
-      ), allowed_status = c("queued", "running"))
-      unlink(file.path(job_dir, ".claimed"), recursive = TRUE, force = TRUE)
+      ))
+      .ls_job_lifecycle(job_dir)$release_claim()
       invisible(identical(updated$status, "cancelled"))
     },
 
@@ -244,10 +244,10 @@ LibeRQueue <- R6::R6Class(
         runtime <- .ls_executor_runtime(self$executor)
         recovery_issue <- runtime$recovery_issue(metadata)
         if (!is.null(recovery_issue)) {
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("recover_queued", list(
             error = recovery_issue,
             scheduler_state = "RECOVERY_EXECUTOR_MISMATCH"
-          ), allowed_status = "queued")
+          ))
           next
         }
         external <- runtime$reattach(metadata)
@@ -265,7 +265,7 @@ LibeRQueue <- R6::R6Class(
         # A newly spawned worker may not have published its PID yet.  Preserve
         # that small hand-off window; only an old, untracked claim is stale.
         if (is.finite(age) && age >= 5) {
-          unlink(claim, recursive = TRUE, force = TRUE)
+          .ls_job_lifecycle(job_dir)$release_claim()
         }
       }
       invisible(NULL)
@@ -311,20 +311,20 @@ LibeRQueue <- R6::R6Class(
         }
         if (nzchar(reason)) {
           runtime$terminate(process)
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("fail_active", list(
             status = "failed", finished = .ls_now(),
             error = paste("Resource limit exceeded:", reason),
             termination_reason = reason, peak_memory_mb = peak,
             cpu_seconds = usage$cpu_seconds, elapsed_seconds = elapsed
-          ), allowed_status = c("queued", "running"))
+          ))
         } else {
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("observe_active", list(
             peak_memory_mb = peak, cpu_seconds = usage$cpu_seconds,
             elapsed_seconds = elapsed,
             scheduler_state = if (is.list(scheduler_status))
               scheduler_status$state %||% metadata$scheduler_state %||% "" else
               metadata$scheduler_state %||% ""
-          ), allowed_status = c("queued", "running"))
+          ))
         }
       }
       invisible(NULL)
@@ -342,10 +342,10 @@ LibeRQueue <- R6::R6Class(
         runtime <- .ls_executor_runtime(self$executor)
         recovery_issue <- runtime$recovery_issue(metadata)
         if (!is.null(recovery_issue)) {
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("recover_running", list(
             error = recovery_issue,
             scheduler_state = "RECOVERY_EXECUTOR_MISMATCH"
-          ), allowed_status = "running")
+          ))
           next
         }
         external <- runtime$reattach(metadata)
@@ -359,10 +359,10 @@ LibeRQueue <- R6::R6Class(
         pid <- suppressWarnings(as.integer(metadata$pid %||% NA_integer_))
         alive <- .ls_pid_matches(pid, metadata$pid_started)
         if (!alive) {
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("fail_active", list(
             status = "failed", finished = .ls_now(),
             error = "Worker process was not alive during durable-queue recovery."
-          ), allowed_status = c("queued", "running"))
+          ))
           next
         }
         limits <- .ls_limits(metadata$limits %||% self$limits)
@@ -392,17 +392,17 @@ LibeRQueue <- R6::R6Class(
           } else {
             .ls_kill_process_tree(pid)
           }
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("fail_running", list(
             status = "failed", finished = .ls_now(),
             error = paste("Resource limit exceeded after queue recovery:", reason),
             termination_reason = reason, peak_memory_mb = peak,
             cpu_seconds = usage$cpu_seconds, elapsed_seconds = elapsed
-          ), allowed_status = "running")
+          ))
         } else {
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("observe_running", list(
             peak_memory_mb = peak, cpu_seconds = usage$cpu_seconds,
             elapsed_seconds = elapsed
-          ), allowed_status = "running")
+          ))
         }
       }
       invisible(NULL)
@@ -424,7 +424,7 @@ LibeRQueue <- R6::R6Class(
           detail <- if (is.list(scheduler_status)) {
             paste0("; scheduler state ", scheduler_status$state %||% "unknown")
           } else ""
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("fail_active", list(
             status = "failed", finished = .ls_now(),
             error = paste0(
               "Worker exited before publishing a result (exit ", code, detail, ")."
@@ -441,12 +441,12 @@ LibeRQueue <- R6::R6Class(
               as.numeric(metadata$elapsed_seconds %||% 0),
               as.numeric(usage$elapsed_seconds %||% 0), na.rm = TRUE
             )
-          ), allowed_status = c("queued", "running"))
+          ))
         } else if (is.list(scheduler_status)) {
           # The worker may publish its result just before the scheduler moves
           # the allocation to its terminal state. Preserve that final native
           # state and accounting without rewriting the LibeRties outcome.
-          .ls_update_meta(job_dir, list(
+          .ls_job_lifecycle(job_dir)$transition("account_terminal", list(
             scheduler_state = scheduler_status$state %||% metadata$scheduler_state %||% "",
             peak_memory_mb = max(
               as.numeric(metadata$peak_memory_mb %||% 0), usage$memory_mb
@@ -458,9 +458,9 @@ LibeRQueue <- R6::R6Class(
               as.numeric(metadata$elapsed_seconds %||% 0),
               as.numeric(usage$elapsed_seconds %||% 0), na.rm = TRUE
             )
-          ), allowed_status = c("completed", "failed", "cancelled"))
+          ))
         }
-        unlink(file.path(job_dir, ".claimed"), recursive = TRUE, force = TRUE)
+        .ls_job_lifecycle(job_dir)$release_claim()
         rm(list = key, envir = self$processes)
       }
     },
@@ -485,11 +485,10 @@ LibeRQueue <- R6::R6Class(
 
     start_one = function(user, id) {
       job_dir <- .ls_job_dir(self$root, user, id)
-      claim <- file.path(job_dir, ".claimed")
-      if (!dir.create(claim, showWarnings = FALSE)) return(invisible(FALSE))
+      if (!.ls_job_lifecycle(job_dir)$claim()) return(invisible(FALSE))
       metadata <- .ls_read_meta(job_dir)
       if (!identical(metadata$status, "queued")) {
-        unlink(claim, recursive = TRUE, force = TRUE)
+        .ls_job_lifecycle(job_dir)$release_claim()
         return(invisible(FALSE))
       }
       key <- paste(user, id, sep = "::")
@@ -499,16 +498,15 @@ LibeRQueue <- R6::R6Class(
         error = identity
       )
       if (inherits(launch, "error")) {
-        unlink(claim, recursive = TRUE, force = TRUE)
-        .ls_update_meta(job_dir, list(
+        .ls_job_lifecycle(job_dir)$release_claim()
+        .ls_job_lifecycle(job_dir)$transition("launch_failure", list(
           status = "failed", finished = .ls_now(), error = conditionMessage(launch)
-        ), allowed_status = "queued")
+        ))
         return(invisible(FALSE))
       }
       provenance <- runtime$provenance(launch)
       if (!is.null(provenance)) {
-        .ls_update_meta(job_dir, provenance,
-          allowed_status = c("queued", "running", "completed", "failed", "cancelled"))
+        .ls_job_lifecycle(job_dir)$transition("provenance", provenance)
       }
       assign(key, launch$process, envir = self$processes)
       invisible(TRUE)

@@ -1,5 +1,10 @@
 # Migrated boundaries
 
+These original checkpoint notes are supplemented by `CONTINUATION-REPORT.md`
+for the completed six-package migration and `SOURCE-MIGRATION-INVENTORY.md`
+for final authored sources and include order. Current verification status is in
+`IMPLEMENTATION-STATUS.md`.
+
 These are implementation boundaries, not a claim that all large files have
 already been redesigned. Line counts describe this migration checkpoint.
 

@@ -1,0 +1,1390 @@
+{
+  "LibeRation": [
+    {
+      "names": [
+        "e"
+      ],
+      "sha256": "d73b052c7bfc46a13f2dad822d174d6f15098560af803a4b50a4cd51ac8e7413"
+    },
+    {
+      "names": [
+        "palette"
+      ],
+      "sha256": "8111d8cb56872f2dd7e79246a3d98bb42fb967a7d75b350fcd76269aacbda5f0"
+    },
+    {
+      "names": [
+        "list"
+      ],
+      "sha256": "26593d629d1c176b3a82ecf284f37df079f828e70be33a0118b5b29153e5fe61"
+    },
+    {
+      "names": [
+        "value"
+      ],
+      "sha256": "fe38476e5288cfc70b717bf95ede1a83eaa9a8a713a9aa0faf77a2a6f95adad8"
+    },
+    {
+      "names": [
+        "number"
+      ],
+      "sha256": "1cb5a15baf696459069201ad470a4a8c17bcf59b74726d0d710b2ab34c555bf1"
+    },
+    {
+      "names": [
+        "initialDarkTheme"
+      ],
+      "sha256": "22ada28d68155e126b8ba73ec48cd0468e7a27bd2c24d35df241e68402d0b7e0"
+    },
+    {
+      "names": [
+        "storeTheme"
+      ],
+      "sha256": "928712f350da8893f98f112ec4a2f3d11abfb3c24f9d7c20b0ab1ed2bd8cb66d"
+    },
+    {
+      "names": [
+        "useDialogFocus"
+      ],
+      "sha256": "f6c11da111429f8d21bc02480dd360aff59b8595c79d4c319c0b201ffb133aa9"
+    },
+    {
+      "names": [
+        "formatNumber"
+      ],
+      "sha256": "f97a8d271e3af3b6f2f83bc5d4112e5fa174523b27d3a1c907a834eb1b7e6099"
+    },
+    {
+      "names": [
+        "emit"
+      ],
+      "sha256": "1f5d0f1be833498c8aacb7f08ef9d08e792b97ef5e190441a66efb8a49d0337a"
+    },
+    {
+      "names": [
+        "cloneRows"
+      ],
+      "sha256": "f98933facb870959e642f6e5ce666ce6d83633e5ad2606f3a420d12ff661d905"
+    },
+    {
+      "names": [
+        "useSynced"
+      ],
+      "sha256": "ac702736286aa8f5dab543bdf99ab14ee8803fc8d69de67dd40a4353fe386736"
+    },
+    {
+      "names": [
+        "localAIContextPresets"
+      ],
+      "sha256": "e99221999a939d3bbcc8889adcda415f366cf1aae66b02f4fcd8b56cd70e4d5f"
+    },
+    {
+      "names": [
+        "localAIModelInfo"
+      ],
+      "sha256": "f88ea524460799570357bbd9f18de737d0e6bbe1278c5478d806158dc4b23eaa"
+    },
+    {
+      "names": [
+        "localAIAutoContextWindow"
+      ],
+      "sha256": "b5f5fc51b824f5b905c47d7cae5226c9fd333078333c5b5a038e07dbf74f4359"
+    },
+    {
+      "names": [
+        "localAIContextWindow"
+      ],
+      "sha256": "783e3d8285354c85434ba826147ae3c0f38c1936966f57cb265282d7181dd02e"
+    },
+    {
+      "names": [
+        "localAISettingsDetail"
+      ],
+      "sha256": "50d5221bd700e5cb699ac90412b95af7d95de1cb20902de6d653478bd395c802"
+    },
+    {
+      "names": [
+        "localAIClip"
+      ],
+      "sha256": "613862c354af1a4fbbf84627edd1a44bead2447a2c8297f2fb686489fb6709d4"
+    },
+    {
+      "names": [
+        "localAIBudgetMessages"
+      ],
+      "sha256": "a344a819b112d05771349f4338713c85637f6bdee816d46ebe78b08fbd1afcf2"
+    },
+    {
+      "names": [
+        "localAI"
+      ],
+      "sha256": "ca25ca83197d0ccda4eb97112ca7d1117bf2928836cabc9c74e91e8788bbc4f7"
+    },
+    {
+      "names": [
+        "localAINotify"
+      ],
+      "sha256": "419cd3d9efd5d4099dcabab691c05e6189759a9a3f5e9fe0bb91b4a1914ab6a1"
+    },
+    {
+      "names": [
+        "localAISetStatus"
+      ],
+      "sha256": "ea5321d042b9c850a500828d9aec255b90eb8f35222384ac8f2c3eaaf8d025ca"
+    },
+    {
+      "names": [
+        "localAIRejectPending"
+      ],
+      "sha256": "51d9d51a3bd9e7f75f6bd7fb4f8c57e676f968f45b14923b58958040cb2a99c4"
+    },
+    {
+      "names": [
+        "localAIHasPendingPurpose"
+      ],
+      "sha256": "9a1fb1de402ee75ef749b5a76580f0be631935b48ab68dcd671eae6e951b7bd5"
+    },
+    {
+      "names": [
+        "localAIRecoverableGPUFailure"
+      ],
+      "sha256": "28171ee07f2a6af3f74bdfb81420fe33da2a4363c47abfaa90be4a75960d4ae0"
+    },
+    {
+      "names": [
+        "localAIUnavailableGPUFailure"
+      ],
+      "sha256": "77c7f0ff912e8699051049a87007adb7a140e56eaf9caf7fdb344d10e7361717"
+    },
+    {
+      "names": [
+        "localAIGPUFailure"
+      ],
+      "sha256": "03276107186fdbe3349077c5c521b102c5d6e6df6bec1875db1b2e7880d5ca1e"
+    },
+    {
+      "names": [
+        "localAIFriendlyGPUFailure"
+      ],
+      "sha256": "8abfaca2906a1441e647328634294e1e19fea5cbcb6b01cb9ceddaecd8dd2479"
+    },
+    {
+      "names": [
+        "localAICancelPurpose"
+      ],
+      "sha256": "1881d054040caeeb734b083b034ba50780eb4616ff16c0957026013d6395a3a8"
+    },
+    {
+      "names": [
+        "localAIShutdown"
+      ],
+      "sha256": "07f9d41f25ec5a544afdcf880e35ba2aab8fb9dc671816ab58cb3090efdc623c"
+    },
+    {
+      "names": [
+        "localAIFailPending"
+      ],
+      "sha256": "232389c88e0f40b8b13aa6fc827d56e5e06d18f30fdde268045dfcd84087d685"
+    },
+    {
+      "names": [
+        "localAIPostPending"
+      ],
+      "sha256": "d37fef1f131f989099d7fa97ba3728a856bd0ba54e5d842df583ede8cc483f22"
+    },
+    {
+      "names": [
+        "localAIRetryPending"
+      ],
+      "sha256": "af916f5f47a3d87876044032ecbec92b55b0368d9db33ba1d6af99474798049d"
+    },
+    {
+      "names": [
+        "localAIWorker"
+      ],
+      "sha256": "6db3c9d2fab7fe0be82f45b829fbcc2d4cde0da2e95d282668b356f9c70e55f4"
+    },
+    {
+      "names": [
+        "localAIGenerate"
+      ],
+      "sha256": "3411fbce6ea9e0fd6bc3d114696c822eaecee2e61a30b7ed40351c05b9fa680d"
+    },
+    {
+      "names": [
+        "useLocalAIStatus"
+      ],
+      "sha256": "74774af6b505d87e7b1aa0b9067df8e4cc74162089aef5a56db615c4017b8b9c"
+    },
+    {
+      "names": [
+        "ollamaAI"
+      ],
+      "sha256": "e37f957dd0217a155098d600c9873584b5c5c364f4a72eefdccb48707219a5d2"
+    },
+    {
+      "names": [
+        "ollamaAINotify"
+      ],
+      "sha256": "2304f193e8022b3fe0dd1ad3d258e10d790829ec115bdbd8ad1973ab4a7df217"
+    },
+    {
+      "names": [
+        "ollamaAISetStatus"
+      ],
+      "sha256": "80fdd83909ec1e9eaef174bd8b10684cc701de66753bb30de6f1ae9136adde48"
+    },
+    {
+      "names": [
+        "ollamaAIHandle"
+      ],
+      "sha256": "2c614facd69dff5f1e0d605e233163cb9f0ffc6ad60cc2c544f2df798df80d64"
+    },
+    {
+      "names": [
+        "registerOllamaAIHandler"
+      ],
+      "sha256": "27a7c39f8916e42421452d31ed299705d5dbcea53f47a90cba4d97140a17b659"
+    },
+    {
+      "names": [
+        "ollamaAIHasPendingPurpose"
+      ],
+      "sha256": "f0e4cc950ff66c6e75541051525e3755135a13d7f276d6cbbc21cf67f2857dd3"
+    },
+    {
+      "names": [
+        "ollamaAICancelPurpose"
+      ],
+      "sha256": "1008f8ebe5363a9172a3700f8957193f5974b9a98e5cbb39bf52e938b1724227"
+    },
+    {
+      "names": [
+        "ollamaAIShutdown"
+      ],
+      "sha256": "638a233ce731cf47179d6aaa0f45780e1fdc6b8340b88652a13aad699d20c710"
+    },
+    {
+      "names": [
+        "ollamaAIGenerate"
+      ],
+      "sha256": "3186222b79e81aa0d7eaa7fe24601a65a6dd0d2ce8eb93f62cfb48c0bb5ce8bd"
+    },
+    {
+      "names": [
+        "useOllamaAIStatus"
+      ],
+      "sha256": "1409bbcf6054171987a85e2049847746d68941aa32ec1f1a1b2e0327acc0511a"
+    },
+    {
+      "names": [
+        "aiGenerate"
+      ],
+      "sha256": "291eaed2ad580c6e75d7379fbb8e8245d6b4dd7d1f9415969e962f424a3d7554"
+    },
+    {
+      "names": [
+        "aiHasPendingPurpose"
+      ],
+      "sha256": "3ec598452aa18c8eb17522ea6b9dc5bf459f981dfc706f0f7aee6fe373e6836f"
+    },
+    {
+      "names": [
+        "aiCancelPurpose"
+      ],
+      "sha256": "be589fa87f79be5559c8e6882dc58d0c851d73279c68708b721b4ba64d718b33"
+    },
+    {
+      "names": [
+        "aiShutdown"
+      ],
+      "sha256": "4c92e917e33afd477bd735a87acf54a0d7384d6cc08fa668c41b62c4ee9f1fb5"
+    },
+    {
+      "names": [
+        "escapeCode"
+      ],
+      "sha256": "656b99a1d456b06117c908af2f7f27feb02d2d34f6d37f786ead6d54019eab11"
+    },
+    {
+      "names": [
+        "highlightCode"
+      ],
+      "sha256": "8398d2941b8b8187d2b8ecfec1430b98f0563d805d164192f930bd3995f3beda"
+    },
+    {
+      "names": [
+        "CodeEditor"
+      ],
+      "sha256": "900531f9f679d85918b3bccfe24382b1bd05c90a512d24c5fb0b212bc2def78e"
+    },
+    {
+      "names": [
+        "StatusDot"
+      ],
+      "sha256": "f40a6c0c4072e272ff2a032616e52c5f052b22b7297adfb596d4236883221e06"
+    },
+    {
+      "names": [
+        "Button"
+      ],
+      "sha256": "fc058e8ea2e4aaaa57ff32cc74f10cb41b59db5b1326808f7372346814f49e65"
+    },
+    {
+      "names": [
+        "Empty"
+      ],
+      "sha256": "23dd75018138573c22128ef9755bd8adcfdca612f82aac17b835ba686e502881"
+    },
+    {
+      "names": [
+        "Panel"
+      ],
+      "sha256": "50132db32bd17cfd4f05ab3b0d32c2a32b3fb8751d8deb1ce07d32c7032fcdd3"
+    },
+    {
+      "names": [
+        "Tabs"
+      ],
+      "sha256": "05a17966cbbbcdc52c822a12107fa5bb8ee6dfbf93432693f3dceccefdf2dc69"
+    },
+    {
+      "names": [
+        "Field"
+      ],
+      "sha256": "b868054c9fed7403b9643499531a6a130fdc8ce127cf6817acf9f48972e3d67a"
+    },
+    {
+      "names": [
+        "SimpleTable"
+      ],
+      "sha256": "36af9cc77b77012dcde4d3eb773e8bfd83d87f9fc28089e4c953f59d487a533d"
+    },
+    {
+      "names": [
+        "Modal"
+      ],
+      "sha256": "eda6d1abbde8a774dff1b2df95fd8082e7d787f5c164a0479d964eb78864502f"
+    },
+    {
+      "names": [
+        "extent"
+      ],
+      "sha256": "f0c8c3711e8d1696f5024c4fae10cb34bf831301da8958c56679247361f1fabc"
+    },
+    {
+      "names": [
+        "ScatterPlot"
+      ],
+      "sha256": "514edfa749539633ca1149bc6a22da8ff9d6454b46b302b6c06ffcc02bbbb41d"
+    },
+    {
+      "names": [
+        "Histogram"
+      ],
+      "sha256": "0af8bc6f5873827f54efb3d9808fe7b1581a69c97b04a7350f631ee6381b0708"
+    },
+    {
+      "names": [
+        "DistributionPlot"
+      ],
+      "sha256": "fd448bcb8c330525e3d0ddd31a070f2f35e0e45e6d646b72d61a759109e90ef5"
+    },
+    {
+      "names": [
+        "QQPlot"
+      ],
+      "sha256": "7ca9e2f24a0cdf6edfdf3f706a73b2f75f40ae0153def63dbb299d9713a68f7b"
+    },
+    {
+      "names": [
+        "normalQuantile"
+      ],
+      "sha256": "0aa8eb5e7f75462a3812f09ef175b7d4a34188732b3fedf9655708d43857a49a"
+    },
+    {
+      "names": [
+        "VpcCharts"
+      ],
+      "sha256": "cd7fe9714d10c3b41ccc17a660308a76e7535e7b740a33b1e74e218fcd0ac273"
+    },
+    {
+      "names": [
+        "ParameterGrid"
+      ],
+      "sha256": "73a8a2169073fd8e5cf76c911e9ec968170ad7f4e883bc2fa5dd459b57d6fdba"
+    },
+    {
+      "names": [
+        "PriorGrid"
+      ],
+      "sha256": "600f697ab1e65d0832d99708291988dd40864c2d26c9e3719506c8b3c8b30fe5"
+    },
+    {
+      "names": [
+        "isEditableOdeAdvan"
+      ],
+      "sha256": "5b2f4bd03377c97d5c9e2e02a3171439d2dfdcefecb2582f35a3507b5df16ca8"
+    },
+    {
+      "names": [
+        "ModelEditor"
+      ],
+      "sha256": "6ac4af55fe50d31cb71c8744077cb8bcc9d56ba2387e46e448eaf6ed510d9ffe"
+    },
+    {
+      "names": [
+        "DiagnosticsPane"
+      ],
+      "sha256": "1a88b31f7358352184ce04e9bbaa76ace3a769f3a497d929b1f78bd2898d7c80"
+    },
+    {
+      "names": [
+        "CachedDiagnosticsPane"
+      ],
+      "sha256": "91d3bc131fc4c75e1d012cb5b035d2bc57d21cdf9f603620c35415bff9f24a59"
+    },
+    {
+      "names": [
+        "HmmPane"
+      ],
+      "sha256": "f81ea9c51f84543f15da82a85819521eb9a3e5219dd422df475515e95ea0a33f"
+    },
+    {
+      "names": [
+        "KalmanPane"
+      ],
+      "sha256": "f974bcbd869aca6123675bfbc705c100008ba9acc00e8b9cea3759f3f5cbfa1e"
+    },
+    {
+      "names": [
+        "defaultTemplateTrans"
+      ],
+      "sha256": "f61d935e6a21b2ff24f0bf68025340f93fc42ff81af2bfdab2ca8eca040b11ad"
+    },
+    {
+      "names": [
+        "TemplateFields"
+      ],
+      "sha256": "53ab7b4a5a57b2ffaa80c3c969a7eba6146cfeeceee394bf1695c28d25667b27"
+    },
+    {
+      "names": [
+        "ProjectRunRow"
+      ],
+      "sha256": "0019d1c0358acdf32d7c33f202fe585e9d83c5a454175f11c5d50aa5f315adff"
+    },
+    {
+      "names": [
+        "ProjectTree"
+      ],
+      "sha256": "d471d7ee10917751be3bf7847c3936ea7a21d115425ce71de948cdcbb3ddf0bc"
+    },
+    {
+      "names": [
+        "AIStatusLine"
+      ],
+      "sha256": "5cbec90ba32308d422924307db8c15fec3b80cef39532e4614961fa47f0fcfad"
+    },
+    {
+      "names": [
+        "AIProviderSelect"
+      ],
+      "sha256": "5b8a48e51ed4b5045ce5ddd0a0073b49fd30e0dc3347d3859b82bdb1cb1ade15"
+    },
+    {
+      "names": [
+        "OllamaEndpoint"
+      ],
+      "sha256": "43d66593ee5826509d2fac07fc8186e37f01482031fb7d436cbe84ab4faa7038"
+    },
+    {
+      "names": [
+        "AIModelSelect"
+      ],
+      "sha256": "920f53184151ff8a709ee292c507196a9ab0fd98a2a19e1b1d1712d2da557a59"
+    },
+    {
+      "names": [
+        "AIContextSelect"
+      ],
+      "sha256": "178444e996b774bdb9f16b27f2c63219bfa67cb9d03e6c5597638e64685ba530"
+    },
+    {
+      "names": [
+        "helpQuestionScope"
+      ],
+      "sha256": "ca44a68687e66e0afad68655c8959d82a3719a1712bd415d7b606bf239a88e75"
+    },
+    {
+      "names": [
+        "helpRunLine"
+      ],
+      "sha256": "bad8d62dc2da52b9e6b676f419bc0c13141c775f3166b2dbd8da42b9783b687c"
+    },
+    {
+      "names": [
+        "helpProjectEvidence"
+      ],
+      "sha256": "8c31d07b6c3480419a5eee83f09a5d1225dba10d884f509eb85bd6db72edf84e"
+    },
+    {
+      "names": [
+        "AIHelpPanel"
+      ],
+      "sha256": "8a693337b93f1360c2b9d56f8585710701044a570ecad16e9d7451868e1b170b"
+    },
+    {
+      "names": [
+        "reportBlockLabels"
+      ],
+      "sha256": "dd48379095bfc3f2732fc61f8c853aa2a95a5bff68bfd87f2ebee03aea2125b4"
+    },
+    {
+      "names": [
+        "reportBlock"
+      ],
+      "sha256": "4d62dc949ebcd5ea476260879375a0ac8f47bbfddf87f43c40737c6efabc9b52"
+    },
+    {
+      "names": [
+        "reportRuns"
+      ],
+      "sha256": "c0fd1dc407b78342316cc8679a44a16aadf99946dea4ebf7ccf70a087e8d5464"
+    },
+    {
+      "names": [
+        "reportSelections"
+      ],
+      "sha256": "18a486ce07d82a8e795487f767a36eefe0bb6d8b9395d1c85b37ef81ef742e8a"
+    },
+    {
+      "names": [
+        "reportSelectionKey"
+      ],
+      "sha256": "85bd97d2f0e935fe135f172626523379216ab0d4abe794e79e31d16174f79043"
+    },
+    {
+      "names": [
+        "reportEvidenceText"
+      ],
+      "sha256": "85de87ea561899f71e4e8d0d41b42bfd3f799b37993f833b075fe969d6c1db63"
+    },
+    {
+      "names": [
+        "ReportDesigner"
+      ],
+      "sha256": "5b329497a053758d25e988fc446ab466ead0119450d1e0e7f48d697a5547f90e"
+    },
+    {
+      "names": [
+        "ResultsPanel"
+      ],
+      "sha256": "7008288a13337c1e41d1df845c34647fbc927fde69b4d55c89f55cb4f7ca640e"
+    },
+    {
+      "names": [
+        "ComparisonPlots"
+      ],
+      "sha256": "0a512b42288fc5e2fbd42574556a982543bbecd31773555af948bc2f10a87319"
+    },
+    {
+      "names": [
+        "diagramClone"
+      ],
+      "sha256": "ccb9c029ea1aef7a7a716fc9e1cb349306ca5ab774254b5cbc5f8ab6db2cb962"
+    },
+    {
+      "names": [
+        "diagramStarter"
+      ],
+      "sha256": "76b3d7981aade965a1ca243c82224c5a68e21f91ebfd0eda5b1cc00c0e22f982"
+    },
+    {
+      "names": [
+        "diagramSymbols"
+      ],
+      "sha256": "6df1e9c832cb46c05b212225c88aefe1792b310f49f989bec59c173a95e476ab"
+    },
+    {
+      "names": [
+        "diagramSyncParameters"
+      ],
+      "sha256": "d32b25b2c5f8c17efa518667f61deade4e1ba78b0a16b92f2874ad0ce8e35e8a"
+    },
+    {
+      "names": [
+        "diagramRenameParameter"
+      ],
+      "sha256": "5b73d3012e7a0cafade60c30e28f63f7a89bb0b9b23155c16eb482de414345d3"
+    },
+    {
+      "names": [
+        "VisualModelEditor"
+      ],
+      "sha256": "ce1162b25b47828e20834ff2656bbb086f75be31ae2fe76532b800e00213ce26"
+    },
+    {
+      "names": [
+        "HomePage"
+      ],
+      "sha256": "36ffd834f20ecbb47aa78cbe329e1d362c93b7146a006cea9decade46f18b6ce"
+    },
+    {
+      "names": [
+        "JobsPage"
+      ],
+      "sha256": "54e198915ea87b9e9d1d38634c20b827d3964230d73d492533917dd05d416081"
+    },
+    {
+      "names": [
+        "parseBreaks"
+      ],
+      "sha256": "3f0a9c7cb57b2e97ed5b99a8f18b6e63dc5ea8ed1e8c5c908545f010d6a8fbbf"
+    },
+    {
+      "names": [
+        "summarizeData"
+      ],
+      "sha256": "7ab8f73ac8c4392d74f6362582ff88fa63b98afeddec88e63d794d8b8d1304b2"
+    },
+    {
+      "names": [
+        "binData"
+      ],
+      "sha256": "a38ec4e0b3edba11553a66c433865d84c7a328e98f2ff8c9b045ad859d387839"
+    },
+    {
+      "names": [
+        "regressionData"
+      ],
+      "sha256": "cb6ba65104f44ee2d7978d55b807598c0d9ec26281626d9b9cdcec14e0c3ebea"
+    },
+    {
+      "names": [
+        "DataPage"
+      ],
+      "sha256": "05c082d704d3f0526406020a29da13c3e401779194937e4e0ab20d8922558d86"
+    },
+    {
+      "names": [
+        "LogBanner"
+      ],
+      "sha256": "3be59193ef8caa03ff31d5acab48eb4874664c103de4080a4625abfca8047c1a"
+    },
+    {
+      "names": [
+        "AIActivation"
+      ],
+      "sha256": "447cd3f2b4b41c2cba785e7582df5dbc1742cd01cbcb8d1420716c3c4bd5d880"
+    },
+    {
+      "names": [
+        "LibeRWorkbench"
+      ],
+      "sha256": "d67ba049bb33269188aac8d3197d68dc041bf63607cd58dc982185e9043f1ad2"
+    }
+  ],
+  "LibeRality": [
+    {
+      "names": [
+        "e"
+      ],
+      "sha256": "d73b052c7bfc46a13f2dad822d174d6f15098560af803a4b50a4cd51ac8e7413"
+    },
+    {
+      "names": [
+        "list"
+      ],
+      "sha256": "26593d629d1c176b3a82ecf284f37df079f828e70be33a0118b5b29153e5fe61"
+    },
+    {
+      "names": [
+        "val"
+      ],
+      "sha256": "80e2620f0077b340b052ff0478d32bb425dd714ddef37768d41a7b224723e454"
+    },
+    {
+      "names": [
+        "num"
+      ],
+      "sha256": "90f32b36750641fb0f88357dc18bd61a91eae27ec30abf075bd4a1f11ae482a4"
+    },
+    {
+      "names": [
+        "fmt"
+      ],
+      "sha256": "cdccbd9e8a22391e5258aa99850211fcd5bc7b6ba675e734ae57bd8aaac9b366"
+    },
+    {
+      "names": [
+        "initialDarkTheme"
+      ],
+      "sha256": "22ada28d68155e126b8ba73ec48cd0468e7a27bd2c24d35df241e68402d0b7e0"
+    },
+    {
+      "names": [
+        "storeTheme"
+      ],
+      "sha256": "5f85cc427fc25d2579e9d36e8b12c8436275407a757039c4e59be59777fceb19"
+    },
+    {
+      "names": [
+        "useDialogFocus"
+      ],
+      "sha256": "12cfc2063ce15f8b2c875208b5446cb60829ef3c243e4d940209fa55e2a8f6b8"
+    },
+    {
+      "names": [
+        "emit"
+      ],
+      "sha256": "5c3be99ace520864f0d835bc7d08ea32efc01e09403bb5d04795de773b85fa33"
+    },
+    {
+      "names": [
+        "Button"
+      ],
+      "sha256": "81a2c5523c85fea9e461c54fa6b741badf943309271c98d6a12ea3dcab4186dd"
+    },
+    {
+      "names": [
+        "Badge"
+      ],
+      "sha256": "97cd1eec1a4a186d104556084b9bf6ca9b0d48a0a89e10495fd7d5a020ee0d7c"
+    },
+    {
+      "names": [
+        "Panel"
+      ],
+      "sha256": "45348af6132ae45d29d5f8a31264362af364dbc9981ea4c432e7e1728aae0b3a"
+    },
+    {
+      "names": [
+        "Empty"
+      ],
+      "sha256": "8745088d704eea6b1f62768a0eeb7d522d04b1cd62e1e6b77aea13e29ca770a7"
+    },
+    {
+      "names": [
+        "Logo"
+      ],
+      "sha256": "74e6a63fee03d88bb6fedc245daa88daaf503a0536437e6b3ea0139d922811d1"
+    },
+    {
+      "names": [
+        "Modal"
+      ],
+      "sha256": "44ededc4c829fddefffac8709b694a824403e4871adde4523eb7cb4c4d4b9219"
+    },
+    {
+      "names": [
+        "Field"
+      ],
+      "sha256": "676505abc58abaec6dea45e268b27b680ad98b5abf1eb81af723ddaddbfd68d1"
+    },
+    {
+      "names": [
+        "Status"
+      ],
+      "sha256": "c6a93c47df46a2049d2199a78f31b2f0348e952f9e53b25fba86a8a3c71e8e0d"
+    },
+    {
+      "names": [
+        "Metric"
+      ],
+      "sha256": "896b16bb3fcb05999c67e30574f645468809592809a0db570bddb5d485f20239"
+    },
+    {
+      "names": [
+        "Table"
+      ],
+      "sha256": "861efe5eb7b7951acc04bbac8c7b2fea7a5ea85d00ba9efacff0934cfacc3581"
+    },
+    {
+      "names": [
+        "csv"
+      ],
+      "sha256": "193640ede0dc784640af0ce66ee56996232fb34464b212cadb561cbc30624957"
+    },
+    {
+      "names": [
+        "useForm"
+      ],
+      "sha256": "90adc8effbb42b3c329c48b2056b3efacdbb6ed71017a7dbff19b39b29953572"
+    },
+    {
+      "names": [
+        "input"
+      ],
+      "sha256": "bb8cbf2a547471786a6944f74f3049deb99fa7c1bf9ee5ec0202d2688ab645eb"
+    },
+    {
+      "names": [
+        "DefinitionList"
+      ],
+      "sha256": "88e460027a3c9ca845cf235cf150aff6271693754a698b43f1d667e0705a66e6"
+    },
+    {
+      "names": [
+        "ConfirmModal"
+      ],
+      "sha256": "a0b234c141881fb790dc1f4f87532378e27532218b4a03fad7dd12f3f9aebe75"
+    },
+    {
+      "names": [
+        "DesignIdentityModal"
+      ],
+      "sha256": "6616be04b4332ba4364019b94eed72b541ea41dc361a2133765b8c24839f40e8"
+    },
+    {
+      "names": [
+        "ArmModal"
+      ],
+      "sha256": "a2f475dec6ba1bc4ed40aa50583d5b90d6f16fb7427d915f2f83b50f896b0500"
+    },
+    {
+      "names": [
+        "EndpointModal"
+      ],
+      "sha256": "aaa54868aba4a4ba7b9cc10963be771b8fbb9abfd87b1b79babce0af935a2f56"
+    },
+    {
+      "names": [
+        "ScenarioModal"
+      ],
+      "sha256": "f16fef69240a6dc2b964af08b6f7c4f1ed046f105e3b0686468e05b5f411fca3"
+    },
+    {
+      "names": [
+        "VariableModal"
+      ],
+      "sha256": "095bbb6140c46169ed7e840831a4da2be206990e48e2772109ed6e4966715fe2"
+    },
+    {
+      "names": [
+        "ConstraintModal"
+      ],
+      "sha256": "75e3c8dd36e78b8752cd91e41fb565dbb2f7a87889a7e683db469aaf7f372ca0"
+    },
+    {
+      "names": [
+        "CriterionHelpModal"
+      ],
+      "sha256": "fa1330b5762bbe912f5cbae1c9f548c38d3a222592fd40095e33931bead4e64e"
+    },
+    {
+      "names": [
+        "OptimiseModal"
+      ],
+      "sha256": "41892f24915f2301b951ad2629e8b079e45d12096ea0619b33b8dd497f64fc64"
+    },
+    {
+      "names": [
+        "SimulateModal"
+      ],
+      "sha256": "cb74ddb8f2bf84945d7687a91d1a40ae133f36e7bfbf5f15e69d468d489f78dc"
+    },
+    {
+      "names": [
+        "FileModal"
+      ],
+      "sha256": "d455fc0cd42740af361b32f3776635f45f080ce207afce2878147a673f83bbd1"
+    },
+    {
+      "names": [
+        "SchedulePlot"
+      ],
+      "sha256": "ada7197ac2b14ba157852cb39b4b56f77a8089369e4c198e053edaa3e5a5a4df"
+    },
+    {
+      "names": [
+        "BarChart"
+      ],
+      "sha256": "4e358c41116adaf1113de934a34c59c43802e1fa5472c6b7f28c07b8ab4c41b4"
+    },
+    {
+      "names": [
+        "TracePlot"
+      ],
+      "sha256": "e16659ca1e2bad2d3a26f3f7b4384abfa07073bbedfe3a1c9ace2ee9c72e1b09"
+    },
+    {
+      "names": [
+        "EndpointSimulationPlot"
+      ],
+      "sha256": "ad2da06ad82e61faa20c2171db7a39d9a2392e099e904099eb883527133de7db"
+    },
+    {
+      "names": [
+        "ConstraintDetailsModal"
+      ],
+      "sha256": "8ed7f55935d0f0cc1de2b9c241cc8aa37d458e0b9c100e156bd92ec61760ec07"
+    },
+    {
+      "names": [
+        "ModelDiagram"
+      ],
+      "sha256": "8920cdbec4cafe0df68e7eab1070b6f049c79ce1c83a943285dac9501e3062b8"
+    },
+    {
+      "names": [
+        "ModelParameterEditor"
+      ],
+      "sha256": "1130be35ba0bb5e6a5c28e47316ecbdb11de03acb9883990f5642e687c726d84"
+    },
+    {
+      "names": [
+        "ModelEditorModal"
+      ],
+      "sha256": "e793d5a7a1156c1f98fab84610c0b237494d30c64c1bac3482cb341936f62687"
+    },
+    {
+      "names": [
+        "ModelSummary"
+      ],
+      "sha256": "8a91215ccebf2776418642988d7173ea8169ec18e523ab271b5264b0bd4924f4"
+    },
+    {
+      "names": [
+        "ModelBrowserModal"
+      ],
+      "sha256": "ffe4cadf40bc73721d0bd7116609b34d37df229f87b2824429672d6a764a65cc"
+    },
+    {
+      "names": [
+        "LegacyApp"
+      ],
+      "sha256": "8ea567d6f82c51c7db3a35bc647adec43b81764f73d7d9a41af1148af16ff9d2"
+    },
+    {
+      "names": [
+        "CriterionPicker"
+      ],
+      "sha256": "082d3c4cb6c5f36102f2e08e482d0c490945b1aeed4216aea47166fe1dfe03f6"
+    },
+    {
+      "names": [
+        "DesignWizardModal"
+      ],
+      "sha256": "7ea2fea34940897b99d74e02882aec6cc561a3b3fb57e8ca64284fa1cb073af8"
+    },
+    {
+      "names": [
+        "SaveDesignVersionModal"
+      ],
+      "sha256": "43a95435629d7fb05748cf5d1ac617e6f4abd7fbf4f391e54001439ebe928523"
+    },
+    {
+      "names": [
+        "DesignSwitchModal"
+      ],
+      "sha256": "740ef73b2ca020849d2ab7c2aeede1250b0f9d37f8137c8f9469221a19095e24"
+    },
+    {
+      "names": [
+        "DesignHistory"
+      ],
+      "sha256": "fb8c91fd774146893d809f53ce23229dd726f1dd9f84104b3b308b7b0693ba79"
+    },
+    {
+      "names": [
+        "App"
+      ],
+      "sha256": "3bf5bc5c3483f85cb92f0a21e703e2e92477b010497a49d8c000069415afa990"
+    },
+    {
+      "names": [
+        "installModelBrowserHandler"
+      ],
+      "sha256": "ffc7addd6292c9a3a755197507b30f3179742da70fb270bf28befc8d741c81da"
+    }
+  ],
+  "LibeRator": [
+    {
+      "names": [
+        "e"
+      ],
+      "sha256": "d73b052c7bfc46a13f2dad822d174d6f15098560af803a4b50a4cd51ac8e7413"
+    },
+    {
+      "names": [
+        "list"
+      ],
+      "sha256": "26593d629d1c176b3a82ecf284f37df079f828e70be33a0118b5b29153e5fe61"
+    },
+    {
+      "names": [
+        "value"
+      ],
+      "sha256": "3c828c71fd3de534a9d86a9520d949fed6a40b040b6f1fd68dddf2b6562bf8ee"
+    },
+    {
+      "names": [
+        "number"
+      ],
+      "sha256": "280db8004c0a49d27832b55ead1c27d7bc5b2da3e463630cf10e7a72afaac49f"
+    },
+    {
+      "names": [
+        "fmt"
+      ],
+      "sha256": "5cca415cab2ce2096c4f03610f21e8e3890662c08f7e820c8ebb0cab30c2b086"
+    },
+    {
+      "names": [
+        "initialDarkTheme"
+      ],
+      "sha256": "22ada28d68155e126b8ba73ec48cd0468e7a27bd2c24d35df241e68402d0b7e0"
+    },
+    {
+      "names": [
+        "storeTheme"
+      ],
+      "sha256": "5f85cc427fc25d2579e9d36e8b12c8436275407a757039c4e59be59777fceb19"
+    },
+    {
+      "names": [
+        "useDialogFocus"
+      ],
+      "sha256": "12cfc2063ce15f8b2c875208b5446cb60829ef3c243e4d940209fa55e2a8f6b8"
+    },
+    {
+      "names": [
+        "emit"
+      ],
+      "sha256": "ce5d1a0be38fba69d9bf1fbb6fd37c8aa8a8343b51367b6a9c51b287452d7b50"
+    },
+    {
+      "names": [
+        "Button"
+      ],
+      "sha256": "6f584eb204c3cef9a0a34e8cfdb71b5ad694abcab738cff4d3d03bef7f9174d7"
+    },
+    {
+      "names": [
+        "MedicationAddButton"
+      ],
+      "sha256": "0f40da8a00bb41c0007fc3397639e070850399a41963cd2882c89b1b4f01ea8b"
+    },
+    {
+      "names": [
+        "Badge"
+      ],
+      "sha256": "280eca85c5a5927e01611cb22c1da122b41d2c8409a4a8f128f2e6be4cf65066"
+    },
+    {
+      "names": [
+        "Empty"
+      ],
+      "sha256": "a9af05b79a230ffe7eec26a388d7dedbf12d01cd41195c684d073ff7a4ad9119"
+    },
+    {
+      "names": [
+        "Panel"
+      ],
+      "sha256": "75aea543317d3c26c4d83286a6457d534bade89d4eca44fdcafd07478dbe3c0f"
+    },
+    {
+      "names": [
+        "Logo"
+      ],
+      "sha256": "4baf067a47c4ac4ba90e5473889df8caebd0d02343c989ac4ade1c238cf41fd8"
+    },
+    {
+      "names": [
+        "ThemeSwitch"
+      ],
+      "sha256": "68ad284f8cf4028a85f147e1ec3a709ae0dba34ec8ebe34bc0eee3dbaa0ef921"
+    },
+    {
+      "names": [
+        "Modal"
+      ],
+      "sha256": "b43a2b592814a1da225728f380b20590db7a9cf47b2a58750de926d02ae3b2da"
+    },
+    {
+      "names": [
+        "Field"
+      ],
+      "sha256": "c03ac555a3a4c6750a5b6ebac3d588b70016a068117b5a27053a8bf26dce3789"
+    },
+    {
+      "names": [
+        "NewPatientModal"
+      ],
+      "sha256": "24ebe7c2aea761ca0278f65bf9f2384d640b2128a758b7b5810110909204f45d"
+    },
+    {
+      "names": [
+        "DeletePatientModal"
+      ],
+      "sha256": "da21f6751705abef7d2060122ebbd9e49da3c7a718c5d70053a07bb6abc41324"
+    },
+    {
+      "names": [
+        "MedicationModal"
+      ],
+      "sha256": "a5a225ebedfd09db525110103b57920959e6eb9dd85d4c39dc764198fa76cd00"
+    },
+    {
+      "names": [
+        "EventModal"
+      ],
+      "sha256": "cb5bbc49c13f9c94b3f34e8eef70208fe95a4d84fabfa39ee900caf4fb4aaeee"
+    },
+    {
+      "names": [
+        "EvidenceCorrectionModal"
+      ],
+      "sha256": "0ae5dfcf80ad7974443b64e06afb821c4c622a43080edca245682a00dbce2f6c"
+    },
+    {
+      "names": [
+        "RegimenModal"
+      ],
+      "sha256": "57337332f77fd34767ae603a8bca91f967da0e206b7f85ea184eede977789edd"
+    },
+    {
+      "names": [
+        "AssessmentModal"
+      ],
+      "sha256": "523c6932df24fceabc78f105109763aabb6b828797139ed441142c8b104df344"
+    },
+    {
+      "names": [
+        "EndpointLibraryModal"
+      ],
+      "sha256": "1094b20d2528f1e2c8eb87bb09da35a1260a4624d0bfd6a87942ebd00e76b836"
+    },
+    {
+      "names": [
+        "EndpointSetModal"
+      ],
+      "sha256": "0b1a3274608296cefad7b7f2562dd410153b56c9c1561dff772001bfd659821f"
+    },
+    {
+      "names": [
+        "ModelLibraryModal"
+      ],
+      "sha256": "2ced001b1e5fa95727210acb059518db61a2a1f7ec3de40cdf3b432dcb31e881"
+    },
+    {
+      "names": [
+        "ModelInfoModal"
+      ],
+      "sha256": "23fd73372060b3ab55d3a019c2758309afb8d87b6d2b87e53beef119913732ab"
+    },
+    {
+      "names": [
+        "Timeline"
+      ],
+      "sha256": "4e9f6f8d6838ff4768eb59672fe51dfe24ef39656331f15687c1ccb21fe294d8"
+    },
+    {
+      "names": [
+        "EvidenceTable"
+      ],
+      "sha256": "9f7f8855ff36eee6bc7c1973241a77260fad69259fb42f5de5a0d13f70b2b012"
+    },
+    {
+      "names": [
+        "ParameterTable"
+      ],
+      "sha256": "e1db915961d2a98f9fcf5657f7a2adb9cd85f6822c339a0c3fca8bfd96a1ff70"
+    },
+    {
+      "names": [
+        "IndividualProfile"
+      ],
+      "sha256": "7f28a0c51f0d85ddc56f8d79de5fdbec7d14e281d2e0a0ea070db2903d192d45"
+    },
+    {
+      "names": [
+        "TaskProgress"
+      ],
+      "sha256": "ca1e984ad8f9750729a95c3450f9fd3e29c69c81d0b097616ce385e9f8c19e4a"
+    },
+    {
+      "names": [
+        "RegimenTable"
+      ],
+      "sha256": "4d6d3b3d22b0c039e07c9985c6149f524318848f9ba10ded089671064c8528de"
+    },
+    {
+      "names": [
+        "SteadyStateCycle"
+      ],
+      "sha256": "0107fbe47653c3f46678531505dd0ce6eb5f00c1d3aefb37638f62c8f0493ca9"
+    },
+    {
+      "names": [
+        "EndpointOutcomeTable"
+      ],
+      "sha256": "8084c1592f1e04ae197f8531deb63dfe4beb793ebf352e161030c188b8d11bf9"
+    },
+    {
+      "names": [
+        "ForecastOne"
+      ],
+      "sha256": "96d0481b40eadb0ea25f4d389abcfaffd69eb10fce2bd113563f787f0fdfe46e"
+    },
+    {
+      "names": [
+        "Forecast"
+      ],
+      "sha256": "a53f17bce804de0bda6fbb85db3de6fd951ae6d729d907302af9f6016476b3b3"
+    },
+    {
+      "names": [
+        "Sidebar"
+      ],
+      "sha256": "d8e0866c6ec5186a58bb40ef9532358ee279f55494b1e928250f716d3e2b54ec"
+    },
+    {
+      "names": [
+        "ModelSuitability"
+      ],
+      "sha256": "f63b445d787534666f14f766d3681d713ff302ace487a8b2af5729e6f7d402f1"
+    },
+    {
+      "names": [
+        "RightRail"
+      ],
+      "sha256": "4395d1cda0b0de1ec0815e913f53c532e6efcefcfcc9ae96d139231d7dab545f"
+    },
+    {
+      "names": [
+        "LibeRatorWorkbench"
+      ],
+      "sha256": "25515add6fbd074b4cd954ee9d5e85b5e0b89af82c7f0cb2cf95ec1be9a74aaf"
+    }
+  ],
+  "LibeRtAD": [
+    {
+      "names": [
+        "e"
+      ],
+      "sha256": "d73b052c7bfc46a13f2dad822d174d6f15098560af803a4b50a4cd51ac8e7413"
+    },
+    {
+      "names": [
+        "list"
+      ],
+      "sha256": "26593d629d1c176b3a82ecf284f37df079f828e70be33a0118b5b29153e5fe61"
+    },
+    {
+      "names": [
+        "val"
+      ],
+      "sha256": "80e2620f0077b340b052ff0478d32bb425dd714ddef37768d41a7b224723e454"
+    },
+    {
+      "names": [
+        "fmt"
+      ],
+      "sha256": "53e9eb5e85b771b503473348be8811c898e24843670abb202f4eb77a89aa075c"
+    },
+    {
+      "names": [
+        "initialDarkTheme"
+      ],
+      "sha256": "22ada28d68155e126b8ba73ec48cd0468e7a27bd2c24d35df241e68402d0b7e0"
+    },
+    {
+      "names": [
+        "storeTheme"
+      ],
+      "sha256": "5f85cc427fc25d2579e9d36e8b12c8436275407a757039c4e59be59777fceb19"
+    },
+    {
+      "names": [
+        "emit"
+      ],
+      "sha256": "88be45f91ba28ef5fae36a8aeb8054d8bd91d67ef6a90a4e58b9ac9f7e2ef4d0"
+    },
+    {
+      "names": [
+        "Button"
+      ],
+      "sha256": "9983bd654b83de64723c3f50f4884dd0caca3cd398e7cf7843c438836f9bdbba"
+    },
+    {
+      "names": [
+        "Field"
+      ],
+      "sha256": "c537fe9a92d8b87cc9ddfb87ecb06a94424c1c2a864eeaa2ff48cdc2039ea797"
+    },
+    {
+      "names": [
+        "Check"
+      ],
+      "sha256": "75f70f04faf9b1bcdb9b3521870eaee16c9992768083b3a7efa42ad827eed7b5"
+    },
+    {
+      "names": [
+        "Panel"
+      ],
+      "sha256": "e4bc22581f4b82b64617bb11bfdbb53f38b069ea0f3431a392c4c2d5db6f461d"
+    },
+    {
+      "names": [
+        "Empty"
+      ],
+      "sha256": "c44d28cf07dee7705e5685dc5b44e1960a8fae96283fe02d813c0b04162ff00a"
+    },
+    {
+      "names": [
+        "ThemeSwitch"
+      ],
+      "sha256": "e9a231a1142bc334a9affc46aa224be3147adb3700e12c4ce4c2ed2c60bdecb8"
+    },
+    {
+      "names": [
+        "TimingBars"
+      ],
+      "sha256": "750b9eb9ccc04448e6863d6d930957ff7828490d007f5a2748bd959fd632b783"
+    },
+    {
+      "names": [
+        "NativeSummary"
+      ],
+      "sha256": "07dd73e9781e644e61ee456da4e0f9f5ec28fa4a17f3aaed514988c21b1937f6"
+    },
+    {
+      "names": [
+        "Accuracy"
+      ],
+      "sha256": "00c6d7b6ab410106f3ef80f3da087907e1cc57df37e1e60b817237253fca8b40"
+    },
+    {
+      "names": [
+        "EcosystemSummary"
+      ],
+      "sha256": "00649fee7e68ff038b9dfaa3c0d78e6f45ac5eca26d66068ac28fee0d92d4031"
+    },
+    {
+      "names": [
+        "RuntimeLog"
+      ],
+      "sha256": "aef1502c69d0c65ee4571fff4e622b16c4a7ba3164cc356e0295ac4805596518"
+    },
+    {
+      "names": [
+        "NativeConfig"
+      ],
+      "sha256": "0fa10b9832443356171fa598b683811b01b538c0052e9ccb8a32f92c97280d68"
+    },
+    {
+      "names": [
+        "EcosystemConfig"
+      ],
+      "sha256": "aad3a64c6a394dca7d404cc3c5f84903b355c9071bff26c32c2634f8b5e043b7"
+    },
+    {
+      "names": [
+        "Workbench"
+      ],
+      "sha256": "045f4d2f45dc5eb63066e107f3c754ff41b696367628b3e3b18360c4bf22f37c"
+    }
+  ]
+}

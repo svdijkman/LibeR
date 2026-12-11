@@ -19,7 +19,7 @@ test_that("GUI design editors update typed design components", {
   design <- example$design
   original_arms <- length(design$arms)
 
-  design <- .lity_gui_upsert_arm(design, list(
+  design <- .lity_design_upsert_arm(design, list(
     id = "", name = "Sparse cohort", size = 12, allocation = 1,
     population = "adult", samplingTimes = "1, 4, 12",
     doseTimes = "0", doseAmounts = "100", rates = "0",
@@ -31,14 +31,14 @@ test_that("GUI design editors update typed design components", {
   expect_equal(design$arms[[arm_id]]$size, 12L)
   expect_equal(sum(design$arms[[arm_id]]$events$EVID == 0L), 3L)
 
-  design <- .lity_gui_upsert_scenario(design, list(
+  design <- .lity_design_upsert_scenario(design, list(
     id = "", name = "Lower adherence", probability = 0.2,
     adherence = 0.7, dropout = 0.1, missedSample = 0.05,
     theta = "", omega = "", sigma = ""
   ))
   expect_equal(sum(vapply(design$scenarios, `[[`, numeric(1), "probability")), 1)
 
-  design <- .lity_gui_upsert_variable(design, list(
+  design <- .lity_design_upsert_variable(design, list(
     id = "", name = "Sampling occasion", target = "sampling_time",
     arm = arm_id, index = 1, lower = 0.5, upper = 8,
     type = "discrete", values = "0.5, 1, 2, 4", covariate = ""

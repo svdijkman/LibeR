@@ -125,7 +125,7 @@ test_that("model editor delegates rebuilding and validation to LibeRation", {
   theta[[2L]]$value <- 5
   theta[[2L]]$lower <- 0.2
 
-  changed <- LibeRality:::.lity_gui_update_model(design, list(
+  changed <- LibeRality:::.lity_design_update_model(design, list(
     name = "Edited oral PK",
     pk = detail$editor$pk,
     pred = detail$editor$pred,

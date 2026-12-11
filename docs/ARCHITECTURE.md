@@ -1,5 +1,12 @@
 # Architecture
 
+The current architectural migration is documented in
+[`architecture/BASELINE-2026-12-11.md`](architecture/BASELINE-2026-12-11.md),
+[`architecture/TARGET-AND-MIGRATION.md`](architecture/TARGET-AND-MIGRATION.md),
+and [`architecture/IMPLEMENTATION-STATUS.md`](architecture/IMPLEMENTATION-STATUS.md).
+Those documents distinguish implemented boundaries from the remaining target
+design, with separate defect and deferred-opportunity logs.
+
 ## Invariants
 
 1. A production fit uses one complete C++ numerical path. Model parsing,
@@ -152,7 +159,7 @@ are composed in that same objective.
 
 Frequentist uncertainty is transformed back to the native THETA/SIGMA/OMEGA
 scale. Deterministic FO/ITS/FOCE/FOCEI/Laplace covariance uses a native CppAD
-population Hessian behind `population_objective_api.hpp`; conditional methods
+population Hessian behind `population_objective_api.h`; conditional methods
 include implicit mode sensitivities, curvature/log-determinant derivatives,
 and nonlinear parameter transforms. The numerical gradient-Jacobian Hessian
 is retained as a labelled comparator/fallback. Indefinite covariance repair is

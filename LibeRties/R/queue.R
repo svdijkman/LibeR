@@ -85,14 +85,11 @@ LibeRQueue <- R6::R6Class(
       }
       key <- .ls_idempotency_key(idempotency_key)
       digest <- .ls_object_sha256(job)
-      result <- .liber_shared_with_lock(
-        .ls_submission_lock(self$root, user),
-        function() private$submit_locked(
-          job, user, payload_bytes, key, digest
-        ),
-        timeout = 10, stale_after = 60,
-        owner = paste(Sys.getpid(), .ls_now()),
-        error = function(message) .ls_stop(message)
+      result <- .ls_job_repository(self$root)$submit(
+        job, user, payload_bytes, key, digest,
+        limits = self$limits, isolation = self$isolation,
+        executor_type = self$executor$type,
+        list_current = function(user) self$list(user)
       )
       if (isTRUE(start)) self$poll(start = TRUE)
       id <- as.character(result$id)
@@ -120,18 +117,7 @@ LibeRQueue <- R6::R6Class(
     #' @param user Tenant namespace owning the job.
     #' @return A named metadata list.
     status = function(id, user = self$user) {
-      job_dir <- .ls_job_dir(self$root, user, id)
-      if (!dir.exists(job_dir)) .ls_stop("Unknown job id.")
-      tryCatch(
-        .ls_read_meta(job_dir),
-        error = function(error) {
-          primary <- .ls_meta_path(job_dir)
-          if (!file.exists(primary) && !file.exists(paste0(primary, ".previous"))) {
-            .ls_stop("Unknown job id.")
-          }
-          stop(error)
-        }
-      )
+      .ls_job_repository(self$root)$status(id, user)
     },
 
     #' @description
@@ -139,22 +125,7 @@ LibeRQueue <- R6::R6Class(
     #' @param user Tenant namespace to list.
     #' @return A data frame ordered from newest to oldest submission.
     list = function(user = self$user) {
-      user <- .ls_safe_component(user, "user id")
-      root <- file.path(self$root, "users", user, "jobs")
-      if (!dir.exists(root)) return(.ls_empty_jobs())
-      directories <- list.dirs(root, full.names = TRUE, recursive = FALSE)
-      if (!length(directories)) return(.ls_empty_jobs())
-      records <- lapply(directories, function(path) {
-        tryCatch(.ls_read_meta(path), error = function(e) NULL)
-      })
-      records <- Filter(Negate(is.null), records)
-      if (!length(records)) return(.ls_empty_jobs())
-      result <- do.call(rbind, lapply(records, function(x) data.frame(
-        id = x$id, user = x$user, type = x$type, label = x$label,
-        status = x$status, submitted = x$submitted, started = x$started,
-        finished = x$finished, stringsAsFactors = FALSE
-      )))
-      result[order(result$submitted, decreasing = TRUE), , drop = FALSE]
+      .ls_job_repository(self$root)$list(user)
     },
 
     #' @description
@@ -163,16 +134,7 @@ LibeRQueue <- R6::R6Class(
     #' @param user Tenant namespace owning the job.
     #' @return The deserialized job result.
     result = function(id, user = self$user) {
-      job_dir <- .ls_job_dir(self$root, user, id)
-      metadata <- .ls_read_meta(job_dir)
-      if (!identical(metadata$status, "completed")) {
-        .ls_stop("Job ", id, " is ", metadata$status, "; no completed result is available.")
-      }
-      path <- .ls_result_path(job_dir)
-      if (!.ls_digest_matches(path, metadata, "result")) {
-        .ls_stop("Result checksum mismatch for job ", id, ".")
-      }
-      .ls_read_rds(path)
+      .ls_job_repository(self$root)$result(id, user)
     },
 
     #' @description
@@ -287,88 +249,6 @@ LibeRQueue <- R6::R6Class(
         try(process$kill(), silent = TRUE)
       }
       invisible(TRUE)
-    },
-    submit_locked = function(job, user, payload_bytes, key, digest) {
-      record_path <- .ls_idempotency_path(self$root, user, key)
-      record <- NULL
-      replayed <- FALSE
-      if (!is.null(record_path) && file.exists(record_path)) {
-        record <- .ls_read_rds(record_path)
-        replayed <- TRUE
-        if (!is.list(record) ||
-            !identical(record$schema %||% "", "liberties.idempotency") ||
-            !identical(as.integer(record$version %||% 0L), 1L) ||
-            !nzchar(as.character(record$id %||% ""))) {
-          .ls_stop("The idempotency record is malformed; submission was not retried.")
-        }
-        if (!identical(record$payload_sha256 %||% "", digest)) {
-          .ls_stop("The idempotency key was already used for a different payload.")
-        }
-        job_dir <- .ls_job_dir(self$root, user, record$id)
-        if (file.exists(.ls_meta_path(job_dir))) {
-          metadata <- .ls_read_meta(job_dir)
-          if (!identical(metadata$id, record$id) ||
-              !identical(metadata$user, user) ||
-              !identical(metadata$payload_object_sha256 %||% "", digest)) {
-            .ls_stop("The idempotent job metadata does not match its submission claim.")
-          }
-          return(list(id = record$id, replayed = TRUE))
-        }
-      }
-
-      jobs <- self$list(user)
-      if (sum(jobs$status == "queued") >= self$limits$max_queued_jobs) {
-        .ls_stop("Queued-job limit reached for user ", user, ".")
-      }
-      if (.ls_storage_bytes(self$root, user) + payload_bytes >
-          self$limits$max_storage_mb * 1024^2) {
-        .ls_stop("Storage quota reached for user ", user, ".")
-      }
-
-      id <- if (is.null(record)) .ls_new_id() else as.character(record$id)
-      key_hash <- if (is.null(record_path)) "" else
-        tools::file_path_sans_ext(basename(record_path))
-      if (!is.null(record_path) && is.null(record)) {
-        record <- list(
-          schema = "liberties.idempotency", version = 1L,
-          id = id, user = user, payload_sha256 = digest,
-          key_sha256 = key_hash, state = "claimed", created = .ls_now()
-        )
-        .ls_atomic_save_rds(record, record_path)
-      }
-
-      job_dir <- .ls_job_dir(self$root, user, id)
-      if (!dir.exists(job_dir) &&
-          !dir.create(job_dir, recursive = FALSE, showWarnings = FALSE)) {
-        .ls_stop("Unable to create job sandbox: ", job_dir)
-      }
-      payload <- .ls_payload_path(job_dir)
-      .ls_atomic_save_rds(job, payload)
-      metadata <- list(
-        schema = "liber.queue.metadata", version = 2L, id = id, user = user,
-        type = job$type, label = job$label, status = "queued",
-        submitted = .ls_now(), started = "", finished = "", updated = .ls_now(),
-        pid = NA_integer_, pid_started = NA_real_, error = "", payload_md5 = .ls_md5(payload),
-        payload_sha256 = .ls_sha256(payload), payload_object_sha256 = digest,
-        idempotency_key_sha256 = key_hash, result_md5 = "",
-        result_sha256 = "", result_bytes = 0,
-        limits = self$limits, isolation = self$isolation,
-        executor = self$executor$type,
-        requested_cores = .ls_job_requested_cores(job),
-        systemd_unit = "", systemd_profile = "", tasks_max = NA_integer_,
-        scheduler_job_id = "", scheduler_backend = "", scheduler_queue = "",
-        scheduler_profile = "", scheduler_submitted = "",
-        scheduler_script_sha256 = "", scheduler_state = "",
-        peak_memory_mb = 0, cpu_seconds = 0, elapsed_seconds = 0,
-        termination_reason = ""
-      )
-      .ls_write_meta(job_dir, metadata)
-      if (!is.null(record_path)) {
-        record$state <- "committed"
-        record$committed <- .ls_now()
-        .ls_atomic_save_rds(record, record_path)
-      }
-      list(id = id, replayed = replayed)
     },
     recover_claims = function() {
       queued <- self$list()

@@ -13,15 +13,27 @@ baseline <- option_value(
   file.path(tempdir(), "liberation-refactor-bit-identity.rds")
 )
 root <- normalizePath(option_value("root", "."), mustWork = TRUE)
-refactor_library <- file.path(root, ".testlib-refactor")
-dir.create(refactor_library, recursive = TRUE, showWarnings = FALSE)
-.libPaths(c(refactor_library, .libPaths()))
-
-if (!requireNamespace("pkgload", quietly = TRUE)) {
-  stop("pkgload is required for the refactor bit-identity gate.", call. = FALSE)
+source(file.path(root, "tools", "refactor-validation.R"), local = TRUE)
+installed_library <- option_value("library")
+if (!is.null(installed_library)) {
+  installed_library <- normalizePath(installed_library, winslash = "/", mustWork = TRUE)
+  .libPaths(c(installed_library, .libPaths()))
+  for (package in c("LibeRtAD", "LibeRation")) {
+    if (!dir.exists(file.path(installed_library, package))) {
+      stop("Exact verification library is missing ", package, call. = FALSE)
+    }
+    loadNamespace(package, lib.loc = installed_library)
+    .liber_refactor_assert_library(package, installed_library)
+  }
+} else {
+  refactor_library <- file.path(root, ".testlib-refactor")
+  dir.create(refactor_library, recursive = TRUE, showWarnings = FALSE)
+  .libPaths(c(refactor_library, .libPaths()))
+  if (!requireNamespace("pkgload", quietly = TRUE)) {
+    stop("pkgload is required for the refactor bit-identity gate.", call. = FALSE)
+  }
+  pkgload::load_all(file.path(root, "LibeRation"), quiet = TRUE)
 }
-
-pkgload::load_all(file.path(root, "LibeRation"), quiet = TRUE)
 source(file.path(root, "validation", "benchmark", "scenarios.R"), local = TRUE)
 
 seed <- 20260713L
@@ -79,12 +91,7 @@ controls <- list(
   )
 )
 
-numeric_bytes <- function(value) {
-  value <- as.double(value)
-  vapply(value, function(element) {
-    paste(format(writeBin(element, raw(), size = 8L), width = 2L), collapse = "")
-  }, character(1))
-}
+numeric_bytes <- .liber_refactor_numeric_bytes
 
 run_fit <- function(method, numerical_mode) {
   model <- if (identical(method, "BAYES")) bayes_model else scenario$model
@@ -105,6 +112,11 @@ run_fit <- function(method, numerical_mode) {
 }
 
 modes <- c("nonmem_compatibility", "liber_optimized")
+if (identical(action, "compare")) {
+  if (!file.exists(baseline)) stop("Refactor baseline does not exist: ", baseline, call. = FALSE)
+  expected <- readRDS(baseline)
+  .liber_refactor_validate_baseline(expected, names(controls), modes)
+}
 results <- setNames(vector("list", length(modes)), modes)
 for (mode in modes) {
   results[[mode]] <- setNames(vector("list", length(controls)), names(controls))
@@ -115,16 +127,14 @@ for (mode in modes) {
 }
 
 if (identical(action, "capture")) {
+  .liber_refactor_validate_baseline(results, names(controls), modes)
   dir.create(dirname(baseline), recursive = TRUE, showWarnings = FALSE)
   saveRDS(results, baseline, version = 3L)
   message("Captured refactor baseline: ", normalizePath(baseline))
   quit(save = "no", status = 0L)
 }
 
-if (!file.exists(baseline)) {
-  stop("Refactor baseline does not exist: ", baseline, call. = FALSE)
-}
-expected <- readRDS(baseline)
+.liber_refactor_validate_baseline(results, names(controls), modes)
 failures <- character()
 for (mode in modes) for (method in names(controls)) {
   before <- expected[[mode]][[method]]$bytes

@@ -2,6 +2,24 @@ packages <- c("LibeRtAD", "LibeRation", "LibeRary", "LibeRator", "LibeRality", "
 root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 source(file.path(root, "tools", "validation-runtime.R"), local = TRUE)
 liber_validation_assert_repository_hygiene(root)
+refactor_gate_status <- system2(
+  file.path(R.home("bin"), "Rscript"), file.path(root, "tools", "refactor-gate-check.R")
+)
+if (!identical(refactor_gate_status, 0L)) stop("Refactor gate self-check failed.", call. = FALSE)
+architecture_status <- system2(
+  file.path(R.home("bin"), "Rscript"),
+  file.path(root, "tools", "architecture-check.R")
+)
+if (!identical(architecture_status, 0L)) {
+  stop("Architectural dependency validation failed.", call. = FALSE)
+}
+native_boundary_status <- system2(
+  file.path(R.home("bin"), "Rscript"),
+  file.path(root, "tools", "native-program-check.R")
+)
+if (!identical(native_boundary_status, 0L)) {
+  stop("Native program boundary validation failed.", call. = FALSE)
+}
 installer_status <- system2(
   file.path(R.home("bin"), "Rscript"),
   c(file.path(root, "tools", "installer-check.R"), root)

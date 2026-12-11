@@ -2,7 +2,7 @@
 
 #include <Rcpp.h>
 #include <LibeRtAD/eigen.hpp>
-#include <LibeRtAD/program.hpp>
+#include <LibeRtAD/program_r.hpp>
 #include <LibeRtAD/eigen_solver.hpp>
 
 #include <algorithm>

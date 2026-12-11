@@ -485,7 +485,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       force(operation)
     }
     job_context_key <- function(id, queue_id = state$queue_id) {
-      paste(queue_id, as.character(id), sep = "::")
+      .liber_run_context_key(id, queue_id)
     }
     save_client_settings <- function() {
       persistent_jobs <- lapply(state$job_context, function(context) {
@@ -499,112 +499,20 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         ai = state$ai_config
       )
     }
-    submission_context_key <- function(key, queue_id = state$queue_id) {
-      paste(queue_id, "intent", as.character(key), sep = "::")
-    }
-    submission_due <- function(context, now = Sys.time()) {
-      if (!identical(as.character(context$status %||% ""), "submitting")) {
-        return(FALSE)
-      }
-      attempted <- suppressWarnings(as.POSIXct(
-        as.character(context$submission_attempted_at %||% NA_character_),
-        format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC"
-      ))
-      is.na(attempted) ||
-        as.numeric(difftime(now, attempted, units = "secs")) >= 30
-    }
-    attempt_submission <- function(intent_key, q, force = FALSE) {
-      contexts <- state$job_context
-      context <- contexts[[intent_key]]
-      if (is.null(context) ||
-          !identical(as.character(context$status %||% ""), "submitting") ||
-          (!isTRUE(force) && !submission_due(context))) return(NULL)
-      submission_key <- as.character(context$submission_key %||% "")
-      if (!nzchar(submission_key)) {
-        .nm_stop("Queued submission intent is missing its idempotency key.")
-      }
-      context$submission_attempted_at <- .nm_workspace_now()
-      contexts[[intent_key]] <- context
-      state$job_context <- contexts
-      save_client_settings()
-      submitted <- tryCatch({
-        job <- .liber_submission_read(workspace, submission_key)
-        q$submit(job, idempotency_key = submission_key)
-      }, error = identity)
-      if (inherits(submitted, "error")) {
-        contexts <- state$job_context
-        context <- contexts[[intent_key]] %||% context
-        context$submission_error <- conditionMessage(submitted)
-        contexts[[intent_key]] <- context
-        state$job_context <- contexts
-        save_client_settings()
-        stop(submitted)
-      }
-      id <- as.character(submitted)
-      contexts <- state$job_context
-      context <- contexts[[intent_key]] %||% context
-      context$job_id <- id
-      context$status <- "queued"
-      context$idempotency_key <- submission_key
-      context$submission_key <- NULL
-      context$submission_attempted_at <- NULL
-      context$submission_error <- NULL
-      contexts[[intent_key]] <- NULL
-      contexts[[job_context_key(id, context$queue_id)]] <- context
-      state$job_context <- contexts
-      save_client_settings()
-      .liber_submission_remove(workspace, submission_key)
-      id
-    }
+    submission_service <- .liber_run_submission_service(
+      intent_repository = .liber_submission_repository(workspace),
+      context_store = list(
+        get = function() state$job_context,
+        set = function(contexts) state$job_context <- contexts,
+        save = save_client_settings
+      ),
+      notify = function(message, level) append_log(message, level)
+    )
     retry_submission_intents <- function(q, queue_id = state$queue_id,
                                          force = FALSE) {
-      contexts <- state$job_context
-      keys <- names(contexts)
-      if (!length(keys)) return(invisible(FALSE))
-      keys <- keys[vapply(contexts, function(context) {
-        is.list(context) &&
-          identical(as.character(context$queue_id %||% ""),
-                    as.character(queue_id)) &&
-          identical(as.character(context$status %||% ""), "submitting") &&
-          (isTRUE(force) || submission_due(context))
-      }, logical(1))]
-      changed <- FALSE
-      for (key in keys) {
-        previous <- as.character(
-          state$job_context[[key]]$submission_error %||% ""
-        )
-        result <- tryCatch(
-          attempt_submission(key, q, force = force), error = identity
-        )
-        if (inherits(result, "error")) {
-          message <- conditionMessage(result)
-          if (!identical(previous, message)) {
-            append_log(
-              paste("Queued submission acknowledgement is unresolved; it will be retried safely:",
-                    message),
-              "error"
-            )
-          }
-        } else if (!is.null(result)) {
-          append_log(paste("Recovered queued submission", result), "info")
-          changed <- TRUE
-        }
-      }
-      invisible(changed)
+      submission_service$retry(q, queue_id, force = force)
     }
-    submit_with_intent <- function(q, job, context) {
-      submission_key <- .liber_submission_write(workspace, job)
-      intent_key <- submission_context_key(submission_key, context$queue_id)
-      context$job_id <- ""
-      context$status <- "submitting"
-      context$submission_key <- submission_key
-      context$submission_created <- .nm_workspace_now()
-      contexts <- state$job_context
-      contexts[[intent_key]] <- context
-      state$job_context <- contexts
-      save_client_settings()
-      attempt_submission(intent_key, q, force = TRUE)
-    }
+    submit_with_intent <- submission_service$submit
     append_log <- function(message, level = "info") {
       message <- as.character(message)
       line <- paste0("[", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "] ", message)

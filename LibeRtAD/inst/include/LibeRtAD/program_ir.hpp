@@ -46,8 +46,9 @@ struct Node {
 };
 
 // Standard-C++ value representation of a parsed LibeRtAD program. It can be
-// constructed, serialized, and retained without R or Rcpp; program.hpp owns
-// the explicit adapter from the R parser's list representation.
+// constructed, serialized, and retained without R or Rcpp; program_r.hpp owns
+// the explicit adapter from the R parser's list representation. The native
+// evaluator in program_native.hpp consumes only this value representation.
 struct ProgramIR {
   int version = 1;
   std::vector<std::string> input_names;

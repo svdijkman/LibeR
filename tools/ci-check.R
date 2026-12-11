@@ -20,6 +20,14 @@ refactor_gate_status <- system2(
   file.path(R.home("bin"), "Rscript"), file.path(root, "tools", "refactor-gate-check.R")
 )
 if (!identical(refactor_gate_status, 0L)) stop("Refactor gate self-check failed.", call. = FALSE)
+extended_gate_status <- system2(
+  file.path(R.home("bin"), "Rscript"), shQuote(file.path(root, "tools", "refactor-extended-gate-check.R"))
+)
+if (!identical(extended_gate_status, 0L)) stop("Extended refactor verifier self-check failed.", call. = FALSE)
+release_gate_status <- system2(
+  file.path(R.home("bin"), "Rscript"), shQuote(file.path(root, "tools", "release-qualification-gate-check.R"))
+)
+if (!identical(release_gate_status, 0L)) stop("Release qualification wrapper self-check failed.", call. = FALSE)
 architecture_status <- system2(
   file.path(R.home("bin"), "Rscript"),
   file.path(root, "tools", "architecture-check.R")

@@ -66,21 +66,33 @@ API.
 
 ## Concurrency contract
 
-LibeR's supported parallel unit is an **R process**, not a shared mutable AD
-tape. PSOCK workers and LibeRties job workers receive serializable model/data
+LibeR supports isolated **R processes** and bounded **native subject workers**,
+never concurrent evaluation of a shared mutable AD tape. PSOCK workers and
+LibeRties job workers receive serializable model/data
 contracts and construct their own C++ programs, CppAD tapes, optimizer work,
 and RNG streams. Concurrent independent R processes are therefore isolated;
 the regression suite launches simultaneous fits to enforce this contract.
 
-An `ADModel`, LibeRation prediction tape, objective tape, or evaluator must
-only be used by the R thread that owns its external pointer. `ADFun` evaluation
-updates internal Taylor and sparsity work buffers, so the same pointer must
-not be called concurrently from OpenMP threads or another native thread.
-CppAD `parallel_setup()` is deliberately not enabled globally: it requires
-correct application-specific thread-number and in-parallel callbacks and
-would not make an existing mutable tape safe to share. Future native
-thread-parallel kernels must allocate one tape/work object per thread and
-install those callbacks within a scoped runtime.
+R external pointers and R API operations remain on the owning R thread. Native
+subject workers borrow distinct execution-local tapes or native event/model
+views while their execution context retains the R owners and joins the workers
+before releasing those owners. `ADFun` evaluation updates internal Taylor and
+sparsity work buffers, so the same tape must not be evaluated concurrently.
+R-coupled recording/retaping is not an operation for a native worker thread.
+
+`configure_cppad_subject_parallelism()` installs CppAD `parallel_setup()`
+callbacks once, process-wide, and enables `hold_memory(true)`. Those callbacks
+remain installed; the active-dispatch counter, rather than callback installation,
+is scoped to each native CppAD dispatch. The main thread is allocator slot zero;
+subject workers use stable slots 1 through 47. Each dispatch partitions subjects
+deterministically and reduces results later in subject order. Exceptions are
+propagated after workers finish and the parallel-dispatch counter is restored.
+The pool is not reentrant. These allocator slots do not provide an allocation
+scheme for arbitrary overlapping pools or unrelated external native threads.
+
+The standalone native acceptance test executes independent CppAD tapes in a
+two-worker pool, checks values/gradients/thread identities, and exercises
+exception propagation and reuse without R/Rcpp headers or libraries.
 
 R options are configuration read at model compilation or job construction,
 not storage for active tapes. Per-fit caches and mutable estimator state live

@@ -22,30 +22,28 @@ check_r("LibeRties/R/executor-runtime.R", c(ui, "httr", "plumber"),
         c(reactive, ".ls_write_meta", ".ls_write_meta_fields", ".ls_update_meta",
           ".ls_job_repository"))
 
-native <- file.path(root, "LibeRtAD/inst/include/LibeRtAD/program_native.hpp")
-lines <- readLines(native, warn = FALSE)
-includes <- grep("^\\s*#\\s*include", lines, value = TRUE)
-if (any(grepl("Rcpp|Rinternals|Rembedded|cppad_r_output|program_r[.]hpp", includes))) {
-  stop("Native program imports the R adapter.", call. = FALSE)
-}
-native_contracts <- c(
-  "LibeRtAD/inst/include/LibeRtAD/tape_native.hpp",
-  file.path("LibeRation/src", c(
-    "native_event_column.h", "native_numeric_view.h",
-    "native_optimizer_core.h", "native_optimizer_core.cpp",
-    "pk_engine_model_engine.h", "pk_engine_tape_state.h",
-    "pk_engine_eta_optimizer.h", "pk_engine_population_contract.h",
-    "pk_engine_stochastic_support.h", "pk_engine_subject_pool.h",
-    "pk_engine_weighted_support.h", "pk_engine_nonparametric.h",
-    "pk_engine_stochastic_transitions.h", "pk_engine_laplace_proposal.h",
-    "pk_engine_bayes_coordinator.h", "pk_engine_quadrature_kernel.h")))
-for (path in native_contracts) {
+source(file.path(root, "tools", "native-contracts.R"), local = TRUE)
+native_manifest <- liber_native_contracts(root)
+native_contracts <- liber_validate_native_contracts(native_manifest, root)
+# R-coupled members intentionally receive only the local direct-call check.
+# Their type/lifetime/retaping dependencies are NOT claimed to be R-independent.
+for (path in c(native_contracts, native_manifest$r_coupled_members)) {
   code <- paste(readLines(file.path(root, path), warn = FALSE), collapse = "\n")
   code <- gsub("(?s)/\\*.*?\\*/|//[^\\n]*", "", code, perl = TRUE)
   if (grepl("Rcpp::|\\bSEXP\\b|\\bR_xlen_t\\b|\\bR::|\\bRf_|\\bR_(Preserve|Release)Object", code, perl = TRUE) ||
       grepl('#\\s*include[^\\n]*(Rcpp|Rinternals|cppad_r_output|program_r[.]hpp|LibeRtAD/eigen[.]hpp)', code, perl = TRUE)) {
-    stop("Native numerical contract imports/uses the R adapter: ", path, call. = FALSE)
+    stop("Native component/member violates its direct R-call policy: ", path, call. = FALSE)
   }
+}
+# A manifest entry cannot silently bypass its acceptance source. This negative
+# fixture is in-memory and does not alter a production header or test.
+invalid_manifest <- native_manifest
+invalid_manifest$standalone$numerical$headers <- c(
+  invalid_manifest$standalone$numerical$headers,
+  "pk_engine_bayes_coordinator.h" = "LibeRation/src/pk_engine_bayes_coordinator.h")
+if (!inherits(tryCatch(liber_validate_native_contracts(invalid_manifest, root),
+                      error = identity), "error")) {
+  stop("Native-contract coverage guard failed its negative test.", call. = FALSE)
 }
 first_cpp_data_member <- function(lines, class_name) {
   # Inspect class-level declarations, not method bodies/prototypes. A lease

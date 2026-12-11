@@ -10,7 +10,12 @@
 #include "native_numeric_view.h"
 #include "native_optimizer_core.h"
 #include <cmath>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
 #include <numeric>
+#include <thread>
 #include <type_traits>
 #include <unordered_map>
 
@@ -23,6 +28,7 @@ using Vector = Eigen::VectorXd;
 #include "pk_engine_eta_optimizer.h"
 #include "pk_engine_population_contract.h"
 #include "pk_engine_stochastic_support.h"
+#include "pk_engine_subject_pool.h"
 #include "pk_engine_weighted_support.h"
 #include "pk_engine_nonparametric.h"
 }
@@ -155,5 +161,57 @@ int main() {
           "Standalone native optimizer did not recover the quadratic minimum.");
   require(result.function_evaluations > 0 && result.gradient_evaluations > 0,
           "Optimizer work accounting was lost.");
+
+  // Independent mutable tapes may run concurrently, but never the same tape.
+  // Also verify exception propagation and that the pool is reusable afterwards.
+  {
+    liberation::NativeSubjectPool pool(2);
+    std::vector<int> visited(4, 0);
+    pool.run(visited.size(), [&](std::size_t subject) {
+      visited[subject] = static_cast<int>(subject + 1U);
+    });
+    require(visited == std::vector<int>({1, 2, 3, 4}),
+            "Subject pool lost its deterministic index partition.");
+    liberation::configure_cppad_subject_parallelism();
+    std::vector<CppAD::ADFun<double>> tapes(visited.size());
+    for (auto& tape : tapes) {
+      std::vector<CppAD::AD<double>> x(1), y(1);
+      x[0] = 1.0;
+      CppAD::Independent(x);
+      y[0] = x[0] * x[0];
+      tape.Dependent(x, y);
+    }
+    std::vector<double> values(visited.size()), gradients(visited.size());
+    std::vector<std::size_t> identities(visited.size());
+    pool.run_cppad(tapes.size(), [&](std::size_t subject) {
+      require(liberation::cppad_subject_in_parallel(),
+              "CppAD callback did not reflect the active dispatch.");
+      identities[subject] = liberation::cppad_subject_thread_num();
+      const double value = static_cast<double>(subject + 1U);
+      values[subject] = tapes[subject].Forward(0, std::vector<double>{value})[0];
+      gradients[subject] = tapes[subject].Reverse(1, std::vector<double>{1.0})[0];
+    });
+    require(values == std::vector<double>({1.0, 4.0, 9.0, 16.0}) &&
+            gradients == std::vector<double>({2.0, 4.0, 6.0, 8.0}) &&
+            identities == std::vector<std::size_t>({1U, 1U, 2U, 2U}),
+            "Independent subject tapes or allocator identities changed.");
+    bool caught = false;
+    try {
+      pool.run_cppad(4U, [](std::size_t subject) {
+        if (subject == 1U) throw std::runtime_error("subject probe");
+      });
+    } catch (const std::runtime_error& error) {
+      caught = std::string(error.what()) == "subject probe";
+    }
+    require(caught && !liberation::cppad_subject_in_parallel() &&
+            liberation::cppad_subject_thread_num() == 0U,
+            "Subject exception left the allocator in parallel mode.");
+    pool.run_cppad(4U, [&](std::size_t subject) { visited[subject] += 1; });
+    require(visited == std::vector<int>({2, 3, 4, 5}) &&
+            pool.dispatches() == 4 && pool.cppad_dispatches() == 3,
+            "Subject pool was not reusable after an exception.");
+  }
+  require(!liberation::cppad_subject_in_parallel(),
+          "Pool destruction did not leave dispatch mode inactive.");
   return 0;
 }

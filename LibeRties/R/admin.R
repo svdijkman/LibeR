@@ -223,17 +223,26 @@ ls_admin_gui <- function(root = .ls_default_root(),
       invisible(value)
     }
     last_activity <- shiny::reactiveVal(Sys.time())
-    initial_users <- ls_user_list(root)
     authenticated <- shiny::reactiveVal(FALSE)
     service <- .ls_admin_service(root, executor,
       authorized = function() isTRUE(shiny::isolate(authenticated())))
     notice <- shiny::reactiveVal(NULL)
-    users <- shiny::reactiveVal(initial_users)
+    # Do not read or retain registry data in an unauthenticated session. Hidden
+    # controls are not an authorization boundary: clients can forge inputs.
+    users <- shiny::reactiveVal(data.frame())
     jobs <- shiny::reactiveVal(.ls_empty_jobs())
     selected_user <- shiny::reactiveVal("")
     selected_job <- shiny::reactiveVal("")
     logs <- shiny::reactiveVal("Select a job to view its worker log.")
 
+    clear_session_data <- function() {
+      users(data.frame())
+      jobs(.ls_empty_jobs())
+      selected_user("")
+      selected_job("")
+      logs("Select a job to view its worker log.")
+      invisible(NULL)
+    }
     set_notice <- function(message, level = "info") {
       notice(list(message = as.character(message), level = level))
     }
@@ -290,18 +299,25 @@ ls_admin_gui <- function(root = .ls_default_root(),
       }
       invisible(NULL)
     }
-    perform <- function(operation, success, refresh = FALSE) {
-      result <- tryCatch(force(operation), error = identity)
+    perform <- function(operation, success, refresh = FALSE, after = NULL) {
+      # Follow-up reads can fail independently of a successful mutation. Keep
+      # them inside the error boundary too, rather than ending the Shiny session.
+      result <- tryCatch({
+        value <- force(operation)
+        if (inherits(value, "error")) stop(value)
+        if (isTRUE(refresh)) {
+          refresh_user_data()
+          if (identical(input$admin_section, "Jobs") ||
+              identical(input$admin_section, "Server")) refresh_job_data()
+        }
+        set_notice(success, "success")
+        if (!is.null(after)) after()
+        value
+      }, error = identity)
       if (inherits(result, "error")) {
         set_notice(conditionMessage(result), "error")
         return(invisible(NULL))
       }
-      if (isTRUE(refresh)) {
-        refresh_user_data()
-        if (identical(input$admin_section, "Jobs") ||
-            identical(input$admin_section, "Server")) refresh_job_data()
-      }
-      set_notice(success, "success")
       invisible(result)
     }
     output$gate <- shiny::renderUI(if (authenticated()) admin_ui else login_ui)
@@ -408,11 +424,17 @@ ls_admin_gui <- function(root = .ls_default_root(),
         authenticated(TRUE)
         last_activity(Sys.time())
         shiny::updateTextInput(session, "admin_token", value = "")
-        set_notice("Administrator session authenticated.", "success")
-        session$onFlushed(
-          function() shiny::isolate(normalize_user_selection()),
-          once = TRUE
-        )
+        loaded <- perform({
+          users(service$users())
+          TRUE
+        }, "Administrator session authenticated.")
+        if (isTRUE(loaded)) {
+          # Populate the edit form only once its authenticated UI is flushed.
+          # Job listing remains lazy: it may reconcile/start queued work.
+          session$onFlushed(function() shiny::isolate({
+            if (isTRUE(authenticated())) normalize_user_selection()
+          }), once = TRUE)
+        }
       } else {
         failures <- as.integer(guard$failures %||% 0L) + 1L
         if (failures >= 5L) {
@@ -437,6 +459,7 @@ ls_admin_gui <- function(root = .ls_default_root(),
       if (isTRUE(authenticated()) &&
           as.numeric(difftime(Sys.time(), last_activity(), units = "mins")) >= 30) {
         authenticated(FALSE)
+        clear_session_data()
         set_notice(
           "Administrator session expired after 30 minutes of inactivity.",
           "error"
@@ -445,25 +468,26 @@ ls_admin_gui <- function(root = .ls_default_root(),
     })
     shiny::observeEvent(input$logout, {
       authenticated(FALSE)
+      clear_session_data()
       notice(NULL)
-      logs("Select a job to view its worker log.")
     })
     shiny::observeEvent(input$refresh_users, {
-      refresh_user_data()
-      set_notice("User registry refreshed.", "success")
+      perform(refresh_user_data(), "User registry refreshed.")
     })
     shiny::observeEvent(input$refresh_jobs, {
-      refresh_job_data(); load_selected_logs()
-      set_notice("Job list refreshed.", "success")
+      perform(refresh_job_data(), "Job list refreshed.", after = load_selected_logs)
     })
     shiny::observeEvent(input$admin_user_pick, {
+      if (!isTRUE(authenticated())) return()
       selected_user(as.character(input$admin_user_pick %||% ""))
     })
     shiny::observeEvent(input$admin_job_pick, {
+      if (!isTRUE(authenticated())) return()
       selected_job(as.character(input$admin_job_pick %||% ""))
       load_selected_logs()
     })
     shiny::observeEvent(selected_user(), {
+      if (!isTRUE(authenticated())) return()
       row <- users()[users()$username == selected_user(), , drop = FALSE]
       if (!nrow(row)) return()
       shiny::updateTextInput(session, "edit_first_name", value = row$first_name[[1L]])
@@ -517,8 +541,11 @@ ls_admin_gui <- function(root = .ls_default_root(),
       if (length(key) != 2L) return()
       row <- users()[users()$username == key[[1L]], , drop = FALSE]
       if (!nrow(row)) return()
-      perform(service$cancel(key[[1L]], key[[2L]], row), "Job cancellation requested.", refresh = TRUE)
-      refresh_job_data(); load_selected_logs()
+      perform(service$cancel(key[[1L]], key[[2L]], row), "Job cancellation requested.",
+              refresh = TRUE, after = function() {
+                refresh_job_data()
+                load_selected_logs()
+              })
     })
     shiny::observe({
       shiny::invalidateLater(2000, session)

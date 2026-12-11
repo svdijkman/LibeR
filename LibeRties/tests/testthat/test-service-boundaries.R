@@ -66,7 +66,7 @@ test_that("lifecycle events enforce allowed predecessors without overwriting ter
   expect_false(dir.exists(file.path(path, ".claimed")))
 })
 
-test_that("headless administrator operations reject unauthenticated mutation", {
+test_that("headless administrator operations reject unauthenticated reads and mutations", {
   root <- tempfile("admin-service-")
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
   allowed <- FALSE
@@ -74,6 +74,12 @@ test_that("headless administrator operations reject unauthenticated mutation", {
   for (method in c("create", "update", "rotate", "delete", "cancel")) {
     expect_error(service[[method]]("alice"), "administrator authentication required")
   }
+  expect_error(service$users(), "administrator authentication required")
+  expect_error(service$jobs(data.frame()), "administrator authentication required")
+  expect_error(service$logs("alice", "synthetic", data.frame()),
+               "administrator authentication required")
+  expect_error(service$runtime(data.frame(), data.frame(), "test"),
+               "administrator authentication required")
   expect_false(dir.exists(root))
   allowed <- TRUE
   created <- service$create("alice")
@@ -100,4 +106,196 @@ test_that("forged pre-login Shiny mutation inputs cannot create an administrator
                  "administrator authentication required", fixed = TRUE)
   })
   expect_equal(nrow(ls_user_list(root)), 0L)
+})
+
+test_that("pre-login admin selections and refreshes neither disclose users nor end sessions", {
+  root <- tempfile("admin-read-gate-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  ls_user_create(root, "alice", first_name = "Alice", last_name = "Liddell",
+                 limits = list(max_concurrent_jobs = 3L, max_storage_mb = 777))
+  token <- "a-strong-admin-token-32-characters-xx"
+  app <- ls_admin_gui(root, token)
+  events <- list(
+    list(admin_user_pick = "unknown"), list(admin_user_pick = "alice"),
+    list(admin_job_pick = "alice::synthetic"),
+    list(refresh_users = 1), list(refresh_jobs = 1), list(cancel_job = 1)
+  )
+  # Use a fresh session per forged event: an uncaught observer error closes it.
+  for (event in events) {
+    shiny::testServer(app[["serverFuncSource"]](), {
+      sent <- list()
+      unlockBinding("sendInputMessage", session)
+      session$sendInputMessage <- function(inputId, message) {
+        sent[[length(sent) + 1L]] <<- list(id = inputId, message = message)
+        invisible(NULL)
+      }
+      session$flushReact()
+      expect_equal(nrow(users()), 0L)
+      expect_equal(nrow(jobs()), 0L)
+      messages <- utils::capture.output({
+        do.call(session$setInputs, event)
+        session$flushReact()
+      }, type = "message")
+      expect_false(any(grepl("Unauthorized", messages, fixed = TRUE)))
+      expect_false(session$isClosed())
+      expect_length(sent, 0L)
+      expect_identical(selected_user(), "")
+      expect_identical(selected_job(), "")
+    })
+  }
+  # Positive control: authenticated selection must still populate the edit form.
+  shiny::testServer(app[["serverFuncSource"]](), {
+    sent <- list()
+    unlockBinding("sendInputMessage", session)
+    session$sendInputMessage <- function(inputId, message) {
+      sent[[length(sent) + 1L]] <<- list(id = inputId, message = message)
+      invisible(NULL)
+    }
+    session$setInputs(admin_token = token, login = 1)
+    session$flushReact()
+    session$setInputs(admin_user_pick = "unknown")
+    session$flushReact()
+    sent <- list()
+    session$setInputs(admin_user_pick = "alice")
+    session$flushReact()
+    values <- stats::setNames(lapply(sent, function(item) item$message$value),
+                             vapply(sent, `[[`, character(1), "id"))
+    expect_length(values, 11L)
+    expect_identical(values$edit_first_name, "Alice")
+    expect_identical(values$edit_last_name, "Liddell")
+    expect_equal(as.numeric(values$edit_storage), 777)
+  })
+})
+
+test_that("admin authentication loads users lazily without starting job polling", {
+  root <- tempfile("admin-lazy-reads-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  ls_user_create(root, "alice", first_name = "Alice")
+  original_list <- ls_user_list
+  user_reads <- job_reads <- 0L
+  local_mocked_bindings(
+    ls_user_list = function(root) {
+      user_reads <<- user_reads + 1L
+      original_list(root)
+    },
+    .ls_admin_jobs = function(...) {
+      job_reads <<- job_reads + 1L
+      LibeRties:::.ls_empty_jobs()
+    }, .package = "LibeRties"
+  )
+  token <- "a-strong-admin-token-32-characters-xx"
+  app <- ls_admin_gui(root, token)
+  shiny::testServer(app[["serverFuncSource"]](), {
+    session$flushReact()
+    expect_identical(user_reads, 0L)
+    expect_identical(job_reads, 0L)
+    session$setInputs(admin_token = token, login = 1, admin_section = "Users")
+    session$flushReact()
+    expect_identical(user_reads, 1L)
+    expect_identical(users()$username, "alice")
+    expect_identical(job_reads, 0L)
+    session$setInputs(refresh_jobs = 1)
+    session$flushReact()
+    expect_identical(job_reads, 1L)
+  })
+})
+
+test_that("logout and idle expiry clear cached admin data and block subsequent selections", {
+  root <- tempfile("admin-clear-session-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  ls_user_create(root, "alice", first_name = "Alice")
+  token <- "a-strong-admin-token-32-characters-xx"
+  app <- ls_admin_gui(root, token)
+  for (expiry in c("logout", "idle")) {
+    shiny::testServer(app[["serverFuncSource"]](), {
+      sent <- list()
+      unlockBinding("sendInputMessage", session)
+      session$sendInputMessage <- function(inputId, message) {
+        sent[[length(sent) + 1L]] <<- list(id = inputId, message = message)
+        invisible(NULL)
+      }
+      session$setInputs(admin_token = token, login = 1)
+      session$flushReact()
+      expect_true(authenticated())
+      jobs(data.frame(user = "alice", id = "synthetic", label = "Example",
+                      type = "simulate", status = "completed"))
+      selected_job("alice::synthetic")
+      logs("sensitive synthetic worker log")
+      if (identical(expiry, "logout")) {
+        session$setInputs(logout = 1)
+      } else {
+        last_activity(Sys.time() - 31 * 60)
+      }
+      session$flushReact()
+      expect_false(authenticated())
+      expect_equal(nrow(users()), 0L)
+      expect_equal(nrow(jobs()), 0L)
+      expect_identical(selected_user(), "")
+      expect_identical(selected_job(), "")
+      expect_identical(logs(), "Select a job to view its worker log.")
+      sent <- list()
+      session$setInputs(admin_user_pick = "alice", admin_job_pick = "alice::synthetic")
+      session$flushReact()
+      expect_length(sent, 0L)
+      expect_identical(selected_user(), "")
+      expect_identical(selected_job(), "")
+      expect_false(session$isClosed())
+    })
+  }
+})
+
+test_that("admin operations contain failures during their follow-up refresh", {
+  root <- tempfile("admin-refresh-error-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  ls_user_create(root, "alice", first_name = "Alice")
+  original_list <- ls_user_list
+  state <- new.env(parent = emptyenv())
+  state$fail_read <- FALSE
+  local_mocked_bindings(ls_user_list = function(root) {
+    if (state$fail_read) stop("synthetic registry refresh failure")
+    original_list(root)
+  }, .package = "LibeRties")
+  token <- "a-strong-admin-token-32-characters-xx"
+  app <- ls_admin_gui(root, token)
+  shiny::testServer(app[["serverFuncSource"]](), {
+    session$setInputs(admin_token = token, login = 1)
+    session$flushReact()
+    state$fail_read <- TRUE
+    expect_no_error(perform(TRUE, "Saved", refresh = TRUE))
+    expect_false(session$isClosed())
+    expect_identical(notice()$level, "error")
+    expect_match(notice()$message, "synthetic registry refresh failure", fixed = TRUE)
+    state$fail_read <- FALSE
+    expect_no_error(perform(TRUE, "Saved", after = function() {
+      stop("synthetic after-operation failure")
+    }))
+    expect_false(session$isClosed())
+    expect_identical(notice()$level, "error")
+    expect_match(notice()$message, "synthetic after-operation failure", fixed = TRUE)
+  })
+})
+
+test_that("admin login throttling is still shared across sessions", {
+  root <- tempfile("admin-login-throttle-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  token <- "a-strong-admin-token-32-characters-xx"
+  app <- ls_admin_gui(root, token)
+  shiny::testServer(app[["serverFuncSource"]](), {
+    for (attempt in seq_len(5L)) {
+      session$setInputs(admin_token = "wrong", login = attempt)
+      session$flushReact()
+      expect_false(authenticated())
+    }
+    expect_identical(read_login_guard()$failures, 0L)
+    expect_gt(as.numeric(difftime(read_login_guard()$locked_until,
+                                  Sys.time(), units = "secs")), 0)
+    expect_match(notice()$message, "locked for 60 seconds", fixed = TRUE)
+  })
+  shiny::testServer(app[["serverFuncSource"]](), {
+    session$setInputs(admin_token = token, login = 1)
+    session$flushReact()
+    expect_false(authenticated())
+    expect_equal(nrow(users()), 0L)
+    expect_match(notice()$message, "temporarily locked", fixed = TRUE)
+  })
 })

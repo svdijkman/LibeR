@@ -17,6 +17,16 @@
   endpoints
 }
 
+.lator_latest_therapy_assessment <- function(patient, drug_id) {
+  assessments <- Filter(function(assessment) {
+    drug <- as.character(
+      assessment$analyte %||% assessment$endpoint$drug %||% ""
+    )
+    nzchar(drug) && identical(.lator_drug_key(drug), drug_id)
+  }, patient$assessments)
+  if (length(assessments)) utils::tail(assessments, 1L)[[1L]] else NULL
+}
+
 #' Launch the LibeRator longitudinal dosing workbench
 #'
 #' By default the server binds only to loopback. Exposing it to another host is
@@ -1340,17 +1350,10 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
         } else if (action == "optimise") {
           shiny::req(state$patient_id, state$drug_id)
           patient <- lator_patient_get(state$workspace, state$patient_id)
-          assessments <- Filter(function(assessment) {
-            drug <- as.character(
-              assessment$analyte %||% assessment$endpoint$drug %||% ""
-            )
-            nzchar(drug) &&
-              identical(.lator_drug_key(drug), state$drug_id)
-          }, patient$assessments)
-          if (!length(assessments)) {
+          assessment <- .lator_latest_therapy_assessment(patient, state$drug_id)
+          if (is.null(assessment)) {
             .lator_stop("Run an individual assessment for this medication first.")
           }
-          assessment <- utils::tail(assessments, 1L)[[1L]]
           parse_numbers <- function(value) as.numeric(strsplit(gsub("[[:space:]]", "", value), ",", fixed = TRUE)[[1L]])
           candidates <- lator_regimen_candidates(
             parse_numbers(event$amounts), parse_numbers(event$intervals),
@@ -1519,8 +1522,11 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
           )
         } else if (identical(operation, "optimise")) {
           patient <- lator_patient_get(state$workspace, state$patient_id)
-          latest <- if (length(patient$assessments)) {
-            utils::tail(patient$assessments, 1L)[[1L]]$assessment_id
+          latest_assessment <- .lator_latest_therapy_assessment(
+            patient, state$drug_id
+          )
+          latest <- if (!is.null(latest_assessment)) {
+            latest_assessment$assessment_id
           } else ""
           if (!identical(
             as.integer(patient$revision),

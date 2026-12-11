@@ -93,6 +93,9 @@ pretend to complete every area in the ecosystem.
   is removed (or a named compatibility facade is deliberately retained).
 
 Progress and exact evidence are recorded in `IMPLEMENTATION-STATUS.md`.
+The implemented file/ownership map is in `MIGRATED-BOUNDARIES.md`.
+Concrete remaining source-to-service migrations across all six packages are in
+`REMAINING-MIGRATION-MAP.md`.
 
 ## Reproducible checks
 
@@ -106,12 +109,18 @@ Progress and exact evidence are recorded in `IMPLEMENTATION-STATUS.md`.
   and CppAD value/gradient/Hessian in the release configuration.
 - `Rscript tools/refactor-gate-check.R` tests the verifier itself against incomplete
   and corrupted evidence and wrong-library selection.
+- `Rscript tools/architecture-regression-check.R --library=<exact-library>` runs
+  focused installed service/repository/lifetime and existing queue/GUI contracts
+  without browser automation. It does not replace full CI.
 - `Rscript tools/refactor-bit-identity.R --action=compare --library=<exact-library>
   --baseline=<captured-file>` compares all 22 results with the original baseline.
   Both LibeRtAD and LibeRation must be installed in that verification library;
   namespace paths are checked to reject accidentally preloaded versions.
 - `Rscript tools/ci-check.R` includes the architecture guards, generated-source
   checks and full six-package CRAN-style checks. Browser tests remain opt-in.
+  An explicit `--packages=LibeRation` (or comma-separated known package names)
+  reruns those same gates for a selected subset after a local correction; it is
+  clearly reported as a partial check and does not replace ecosystem CI.
 - `Rscript tools/integration-check.R` exercises cross-package contracts and a
   real worker, not only mocks.
 

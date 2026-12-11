@@ -13,5 +13,8 @@ separate from the behavior-preserving architectural migration.
 | I06 | Replace private cross-package native helper access with a supported contract | Inventory consumers (including LibeRator multivariate draws), decide API ownership |
 | I07 | Consider common runtime packaging | Assess dependency cycles, version cadence and deployment costs versus checked generated sources |
 | I08 | Stable small-input `expm1`/`log1p` program evaluation | Existing expressions use `exp(x)-1`/`log(1+x)`; dedicated functions need derivative/rounding and cross-backend validation, not a silent refactor change |
-| I09 | Headless completed-result reconciliation/import | Build on submission context-store boundary; test duplicate import, delayed download, selection changes and workspace recovery |
+| I09 | Extend headless run services to diagnostics/model editing | Submission and completed-result import are now migrated; retain selection/revision guards when extending to deferred diagnostics and editing |
 | I10 | Separate durable pending-job journal from client preferences | Requires schema migration and crash/recovery tests; current settings format and write order stay unchanged |
+| I11 | Explicit legacy bare-job-ID migration policy | Existing fallback can use a context without rechecking its stored queue; characterize old settings and define mismatch handling before changing migration semantics |
+| I12 | External scheduler acknowledgement/publication fault recovery | Fault-inject the gap between external acceptance and metadata publication; the executor port does not claim exactly-once external launch |
+| I13 | Reclaim replaced native tape roots before fit teardown | The safe lease retains original owners throughout a fit; measure memory and prove replacement lifetime/worker quiescence before shortening retention |

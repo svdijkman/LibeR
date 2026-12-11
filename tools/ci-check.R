@@ -1,4 +1,18 @@
 packages <- c("LibeRtAD", "LibeRation", "LibeRary", "LibeRator", "LibeRality", "LibeRties")
+arguments <- commandArgs(trailingOnly = TRUE)
+package_argument <- arguments[startsWith(arguments, "--packages=")]
+if (length(arguments) != length(package_argument) || length(package_argument) > 1L) {
+  stop("Usage: Rscript tools/ci-check.R [--packages=PackageA,PackageB]", call. = FALSE)
+}
+if (length(package_argument)) {
+  requested <- strsplit(sub("--packages=", "", package_argument, fixed = TRUE),
+                        ",", fixed = TRUE)[[1L]]
+  if (!length(requested) || any(!requested %in% packages)) {
+    stop("Select one or more known ecosystem package names.", call. = FALSE)
+  }
+  packages <- packages[packages %in% requested]
+  message("Explicit partial package check: ", paste(packages, collapse = ", "))
+}
 root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 source(file.path(root, "tools", "validation-runtime.R"), local = TRUE)
 liber_validation_assert_repository_hygiene(root)

@@ -45,10 +45,22 @@ test_that("subprocess launch preserves the complete isolated worker contract", {
   expected_worker <- function(job_dir, library_paths) {
     .libPaths(unique(c(library_paths, .libPaths())))
     library(LibeRties)
-    LibeRties:::.ls_run_job(job_dir)
+    worker <- get(".ls_run_job", envir = asNamespace("LibeRties"),
+                  inherits = FALSE)
+    worker(job_dir)
   }
   expect_identical(formals(captured$func), formals(expected_worker))
   expect_identical(body(captured$func), body(expected_worker))
+  # A callr bootstrap cannot depend on the parent's package lexical scope.
+  received_directory <- NULL
+  local_mocked_bindings(.ls_run_job = function(job_dir) {
+    received_directory <<- job_dir
+    "worker-result"
+  }, .package = "LibeRties")
+  bootstrap <- captured$func
+  environment(bootstrap) <- globalenv()
+  expect_identical(bootstrap("job-dir", .libPaths()), "worker-result")
+  expect_identical(received_directory, "job-dir")
 })
 
 test_that("external launches preserve payloads and defer provenance construction", {

@@ -20,7 +20,11 @@
         function(job_dir, library_paths) {
           .libPaths(unique(c(library_paths, .libPaths())))
           library(LibeRties)
-          LibeRties:::.ls_run_job(job_dir)
+          # callr evaluates this bootstrap in a fresh process, not in the
+          # package's lexical environment. Resolve its private worker there.
+          worker <- get(".ls_run_job", envir = asNamespace("LibeRties"),
+                        inherits = FALSE)
+          worker(job_dir)
         },
         args = list(job_dir = job_dir, library_paths = library_paths),
         libpath = library_paths, supervise = TRUE,

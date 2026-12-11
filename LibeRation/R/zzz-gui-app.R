@@ -687,98 +687,23 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       }
       state$snapshot
     }
-    materialize_job_result <- function(context, q, id) {
-      records <- nm_project_list(workspace, context$project)
-      existing <- if (nrow(records) && "queue_job_id" %in% names(records)) {
-        which(records$entry_type == "run" &
-                records$queue_id == context$queue_id &
-                records$queue_job_id == context$job_id)
-      } else integer()
-      if (length(existing)) {
-        context$run_id <- as.character(records$id[[existing[[1L]]]])
-        context$materialize_error <- NULL
-        context$materialize_attempted_at <- NULL
-        return(context)
+    reconciliation_service <- .liber_run_reconciliation_service(
+      run_repository = .liber_run_repository(workspace),
+      context_store = list(
+        get = function() state$job_context,
+        set = function(contexts) state$job_context <- contexts,
+        save = save_client_settings
+      ),
+      notify = function(message, level) append_log(message, level),
+      on_import = function(context) {
+        if (identical(as.character(context$project), as.character(state$project))) {
+          invalidate_ai_context()
+        }
       }
-      result <- q$result(id)
-      source <- nm_project_load(
-        workspace, context$project, snapshot = context$version
-      )
-      run_model <- context$model %||% if (inherits(result, "nm_fit")) {
-        result$model
-      } else source$model
-      run_data <- context$data %||% if (inherits(result, "nm_fit")) {
-        result$data
-      } else source$data
-      context$run_id <- nm_project_save_run(
-        workspace, context$project, context$version, result,
-        label = context$label, model = run_model, data = run_data,
-        queue_id = context$queue_id, queue_job_id = context$job_id
-      )
-      if (identical(as.character(context$project), as.character(state$project))) {
-        invalidate_ai_context()
-      }
-      context$materialize_error <- NULL
-      context$materialize_attempted_at <- NULL
-      context
-    }
-    materialization_due <- function(context, now = Sys.time()) {
-      if (!identical(as.character(context$status %||% ""), "completed") ||
-          nzchar(as.character(context$run_id %||% ""))) return(FALSE)
-      attempted <- suppressWarnings(as.POSIXct(
-        as.character(context$materialize_attempted_at %||% NA_character_),
-        format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC"
-      ))
-      is.na(attempted) || as.numeric(difftime(now, attempted, units = "secs")) >= 30
-    }
+    )
+    materialize_job_result <- reconciliation_service$materialize
     reconcile_job_results <- function(jobs, q) {
-      if (is.null(q) || !nrow(jobs) ||
-          !all(c("id", "status") %in% names(jobs))) return(invisible(FALSE))
-      contexts <- state$job_context
-      changed <- FALSE
-      for (row in seq_len(nrow(jobs))) {
-        id <- as.character(jobs$id[[row]])
-        key <- job_context_key(id)
-        context <- contexts[[key]] %||% contexts[[id]]
-        if (is.null(context)) next
-        status <- as.character(jobs$status[[row]])
-        if (!identical(as.character(context$status %||% ""), status)) {
-          context$status <- status
-          changed <- TRUE
-        }
-        if (materialization_due(context) &&
-            nzchar(as.character(context$project %||% "")) &&
-            nzchar(as.character(context$version %||% ""))) {
-          context$materialize_attempted_at <- format(
-            Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC"
-          )
-          materialized <- tryCatch(
-            materialize_job_result(context, q, id), error = identity
-          )
-          if (inherits(materialized, "error")) {
-            message <- conditionMessage(materialized)
-            if (!identical(as.character(context$materialize_error %||% ""), message)) {
-              append_log(
-                paste("Completed job could not yet be saved as a model run:", message),
-                "error"
-              )
-            }
-            context$materialize_error <- message
-            changed <- TRUE
-          } else {
-            context <- materialized
-            changed <- TRUE
-            append_log(paste("Saved completed queued run", context$label), "info")
-          }
-        }
-        contexts[[key]] <- context
-        if (!identical(key, id)) contexts[[id]] <- NULL
-      }
-      if (changed) {
-        state$job_context <- contexts
-        save_client_settings()
-      }
-      invisible(changed)
+      reconciliation_service$reconcile(jobs, q, state$queue_id)
     }
     refresh_jobs <- function(start = FALSE, background = FALSE) {
       q <- if (!identical(state$queue_id, "local") &&

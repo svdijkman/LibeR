@@ -11,6 +11,7 @@
       arguments$endpoint,
       mode = arguments$mode,
       process_scale = arguments$process_scale,
+      covariate_policies = arguments$covariate_policies %||% list(),
       profile_observation_scope =
         arguments$profile_observation_scope %||% "automatic",
       profile_observation_count =
@@ -24,7 +25,8 @@
       arguments$patient,
       arguments$candidates,
       nsim = arguments$nsim,
-      grid_step = arguments$grid_step
+      grid_step = arguments$grid_step,
+      residual = arguments$residual %||% FALSE
     ),
     predict = stats::setNames(lapply(
       as.character(arguments$candidate_id),

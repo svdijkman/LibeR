@@ -18,6 +18,7 @@
       n = arguments$n,
       fit = arguments$fit,
       method = arguments$method,
+      seed = arguments$seed %||% 7301L,
       retain_data = FALSE
     ),
     report = lity_report(arguments$source, arguments$path)

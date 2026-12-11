@@ -534,6 +534,29 @@ nm_project_save_run <- function(workspace, project, version, result, label = NUL
   if (inherits(model, "NMEngine")) model <- model$model
   if (!is.null(model) && !inherits(model, "nm_model")) .nm_stop("`model` must be an nm_model or NMEngine.")
   if (!is.null(data)) data <- if (inherits(data, "nm_dataset")) data else nm_dataset(data)
+  # A caller's pre-download lookup can be stale by the time another session
+  # commits this job. Recheck durable identity under the project lock, retaining
+  # input validation above but preceding run numbering, RNG and artifact writes.
+  queue_identity <- as.character(queue_id %||% "")
+  job_identity <- as.character(queue_job_id %||% "")
+  if (length(queue_identity) == 1L && !is.na(queue_identity) && nzchar(queue_identity) &&
+      length(job_identity) == 1L && !is.na(job_identity) && nzchar(job_identity)) {
+    committed <- which(
+      manifest$snapshots$entry_type == "run" &
+        manifest$snapshots$queue_id == queue_identity &
+        manifest$snapshots$queue_job_id == job_identity
+    )
+    if (length(committed)) {
+      index <- committed[[1L]]
+      if (!identical(as.character(manifest$snapshots$parent_id[[index]]), version)) {
+        .nm_stop("This queued job is already saved under a different model version.")
+      }
+      id <- as.character(manifest$snapshots$id[[index]])
+      # Do not acknowledge an identity whose saved payload fails integrity checks.
+      nm_project_load(workspace, project, id)
+      return(invisible(id))
+    }
+  }
   existing <- manifest$snapshots$entry_type == "run" & manifest$snapshots$parent_id == version
   number <- if (any(existing)) max(manifest$snapshots$run_number[existing], na.rm = TRUE) + 1L else 1L
   if (!is.finite(number)) number <- sum(existing) + 1L

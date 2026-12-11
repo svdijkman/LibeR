@@ -1,10 +1,19 @@
 # Architectural migration status
 
-## Final continuation — 11 December 2026
+## Reviewed continuation — 11 December 2026, commit `2790413`
 
-All rows of the six-package migration map are implemented. See
+The six-package source/application migration is delivered, but four extracted
+native member kernels retain R-coupled ownership/retaping. Do not interpret
+their source split as complete R-independent extraction. The 42 textual include
+fragments (up from 19) retain load-bearing include-order debt. See
 `CONTINUATION-REPORT.md` for ownership and deliberately retained coupling, and
 `SOURCE-MIGRATION-INVENTORY.md` for line counts and native include order.
+Current independent-review dispositions and evidence are recorded separately in
+`REVIEW-FOLLOWUP-2026-12-11.md`; the following table is historical verification
+of the reviewed commit, not a claim that no residual issues were found.
+
+The subsequent full 189-case capture is blocked by one abnormal candidate worker
+exit and six known FOCEI fixture failures; the original 22-fit gate still passes.
 
 | Final-source check | Result / evidence |
 | --- | --- |
@@ -59,8 +68,10 @@ Optional external comparators and browser tests remain explicitly skipped.
 CRAN-excluded tests are not counted as executed by the package checks; the
 separate installed architecture suite exercises the expanded optimized/stochastic
 tests outside CRAN mode. The compiler NOTE allowlist is unchanged.
-Final source cleanup removed only extra blank lines at EOF; reproducible
-frontend builds and all 43 headless tests were checked again afterwards.
+Final source cleanup removed only extra blank lines at EOF. The implementation
+session reported rerunning frontend builds and 43 headless tests afterwards, but
+that output was not retained in the evidence directory. This is an audit-trail gap;
+the independently repeated checks and subsequent follow-up runs have saved logs.
 
 ## Initial tranche — historical checkpoint evidence
 

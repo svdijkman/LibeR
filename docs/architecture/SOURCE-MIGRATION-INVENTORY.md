@@ -1,9 +1,24 @@
 # Authored source migration inventory
 
-Line counts compare the captured architectural baseline with the completed
-source migration. They are an inventory, not a quality metric. Generated widget
+Line counts compare the captured architectural baseline with reviewed commit
+`2790413` (not subsequent follow-up edits). They are an inventory, not a quality metric. Generated widget
 bundles, generated exports, vendor headers and tests are excluded from the tables.
 The unchanged numerical bodies are validated separately.
+
+## Native-boundary qualification (independent-review R03)
+
+The growth from 19 to 42 textual fragments improves responsibility-based source
+navigation but does not eliminate include-order dependency. That dependency is
+remaining architectural debt, not itself a correctness failure or an achieved
+standalone architecture.
+
+`tools/native-contracts.R` classifies and compile-enforces the R-independent
+components. `pk_engine_bayes_coordinator.h`, `pk_engine_laplace_proposal.h`,
+`pk_engine_stochastic_transitions.h` and `pk_engine_quadrature_kernel.h` are
+out-of-line members of `StochasticEtaCollection`, which retains R owners and
+R-side binding/retaping. Their local no-R-call scan is not proof of standalone
+compilation or an R-free transitive execution path. The subject-pool header is
+now included in the standalone compilation/runtime acceptance tests.
 
 ## LibeRtAD
 
@@ -176,8 +191,8 @@ The unchanged numerical bodies are validated separately.
 | [R/design-model-compatibility.R](../../LibeRality/R/design-model-compatibility.R) | new | 146 |
 | [R/design-model-edit.R](../../LibeRality/R/design-model-edit.R) | new | 133 |
 | [R/gui-async.R](../../LibeRality/R/gui-async.R) | 25 | 3 |
-| [R/gui-design-editors.R](../../LibeRality/R/gui-design-editors.R) | 255 | 15 |
-| [R/gui-model-editor.R](../../LibeRality/R/gui-model-editor.R) | 132 | 5 |
+| `R/gui-design-editors.R` (removed in R06 follow-up) | 255 | 15 |
+| `R/gui-model-editor.R` (removed in R06 follow-up) | 132 | 5 |
 | [R/gui.R](../../LibeRality/R/gui.R) | 599 | 190 |
 | [R/model-browser.R](../../LibeRality/R/model-browser.R) | 540 | 201 |
 | [R/model-catalogue-repository.R](../../LibeRality/R/model-catalogue-repository.R) | new | 194 |

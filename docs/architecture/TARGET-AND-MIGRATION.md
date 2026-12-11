@@ -95,8 +95,9 @@ pretend to complete every area in the ecosystem.
 Progress and exact evidence are recorded in `IMPLEMENTATION-STATUS.md`.
 The implemented file/ownership map is in `MIGRATED-BOUNDARIES.md`.
 The complete source-to-service migration map across all six packages is in
-`REMAINING-MIGRATION-MAP.md`; its continuation is implemented and summarized in
-`CONTINUATION-REPORT.md`.
+`REMAINING-MIGRATION-MAP.md`; delivered source/application boundaries and residual
+R-coupled native contexts are summarized in `CONTINUATION-REPORT.md`. Independent
+review follow-ups are tracked in `REVIEW-FOLLOWUP-2026-12-11.md`.
 
 ## Reproducible checks
 
@@ -111,9 +112,12 @@ The complete source-to-service migration map across all six packages is in
 - `npm ci --ignore-scripts`, `npm run check` and `npm test` in `tools/frontend`
   verify locked workbench builds and headless source/render/transport contracts.
   Node is a development requirement only; package users load committed bundles.
-- `Rscript tools/native-program-check.R` compiles a standalone C++ program using
-  only LibeRtAD's include directory; checks double evaluation, validation errors,
-  and CppAD value/gradient/Hessian in the release configuration.
+- `Rscript tools/native-program-check.R` builds two standalone C++17 executables
+  using LibeRtAD's include tree and LibeRation's native source interfaces, without
+  R/Rcpp include or link flags. Compiler dependency files enforce coverage of
+  all 15 claimed independent files. Tests cover evaluation, derivatives, input
+  validation and native subject-pool execution; `-O2 -pthread` is used without
+  `-DNDEBUG`, so acceptance assertions remain active.
 - `Rscript tools/refactor-gate-check.R` tests the verifier itself against incomplete
   and corrupted evidence and wrong-library selection.
 - `Rscript tools/architecture-regression-check.R --library=<exact-library>` runs

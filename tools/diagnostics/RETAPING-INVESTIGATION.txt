@@ -49,7 +49,9 @@ Clean reviewed HEAD, scenarios three-compartment/ADVAN6/ADVAN13, both policies,
   - Failure occurs at the initial encoded population point.
   - Underlying error: CppAD tape path changed in conditional objective.
   - Each failed value evaluation increases tape_retapes by 12.
-  - No accepted conditional-mode iterations are recorded before the failure.
+  - Mode-iteration telemetry remains zero. These counters accumulate only after
+    mode_at returns successfully; they do not establish whether an aborted search
+    accepted internal steps before failing.
   - The outer R wrapper masks it as the generic non-finite-gradient error.
   - R-coordinated three-compartment completed under both policies.
 No exact root cause or numerical repair has yet been established.
@@ -100,4 +102,17 @@ Bounded isolated-debug experiment (future)
 
 R07 is separate: historical crashes occurred in a stripped baseline DLL and
 cannot be attributed to the ownership fixes or this retaping behavior from the
-available logs. Do not equate zero observed HEAD crashes with proof of a fix.
+available logs. The fresh full candidate capture later had an abnormal exit for
+scenario/advan13/IMP/liber_optimized. A separately retained schema-2 diagnostic
+reproduced it after 47.1 seconds with child exit -1073741819 (Windows 0xC0000005,
+access violation), while the same baseline case succeeded. No timeout or input
+artifact drift occurred. This establishes a native failure, not its location or
+whether its origin is the refactor; no production native source was changed in
+the review follow-up relative to reviewed commit 2790413.
+
+The IMP case is exercised through tools/refactor-extended-identity.R with
+--cases=scenario/advan13/IMP/liber_optimized, using a fresh named evidence file
+and the existing 300-second per-case cap. This FOCEI retaping tracer is not an
+IMP crash debugger. The next native investigation requires a separate build
+with symbols and a captured failing stack; neither silently accepting a later
+successful retry nor weakening tape guards resolves it.

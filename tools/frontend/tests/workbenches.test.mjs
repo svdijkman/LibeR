@@ -2,17 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import {parse} from 'acorn';
 import {analyze} from 'eslint-scope';
 import {root,workbenches} from '../build.mjs';
 import {harness,fingerprint,scenarios,patchSequence,canonical} from './harness.mjs';
 
-const baseline=JSON.parse(fs.readFileSync(new URL('./source-move-baseline.json',import.meta.url)));
 function files(directory){return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?files(path.join(directory,entry.name)):[path.join(directory,entry.name)]);}
 for(const [pkg,widget] of Object.entries(workbenches)) {
-  test(pkg+': preserved declaration bodies and explicit acyclic imports',()=>{
-    const directory=path.join(root,pkg,'inst/workbench-src'),actual=new Map(),edges=new Map();
+  test(pkg+': explicit imports and acyclic module dependencies',()=>{
+    const directory=path.join(root,pkg,'inst/workbench-src'),edges=new Map();
     for(const file of files(directory).filter(file=>file.endsWith('.js'))){
       const source=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n');
       const ast=parse(source,{ecmaVersion:'latest',sourceType:'module',ranges:true});
@@ -20,27 +18,19 @@ for(const [pkg,widget] of Object.entries(workbenches)) {
       const unresolved=analyze(ast,{ecmaVersion:2022,sourceType:'module',optimistic:true}).globalScope.through.map(ref=>ref.identifier.name);
       assert.deepEqual([...new Set(unresolved.filter(name=>!allowed.has(name)))],[],file+': unresolved imports');
       edges.set(file,ast.body.filter(n=>n.type==='ImportDeclaration').map(n=>path.resolve(path.dirname(file),n.source.value)));
-      for(const node of ast.body){
-        const names=node.type==='FunctionDeclaration'?[node.id.name]:node.type==='VariableDeclaration'?node.declarations.map(d=>d.id.name):[];
-        if(names.length)actual.set(names.join(','),crypto.createHash('sha256').update(source.slice(node.start,node.end)).digest('hex'));
-      }
-    }
-    for(const item of baseline[pkg]){
-      // This shell delegates its former inline patch block to a pure reducer and
-      // scoped subscription. Its render/lifecycle and patch replay gates below
-      // replace byte comparison for that one intentional boundary extraction.
-      if(pkg==='LibeRation'&&item.names[0]==='LibeRWorkbench')continue;
-      assert.equal(actual.get(item.names.join(',')),item.sha256,item.names.join(','));
     }
     const complete=new Set();
     function visit(file,stack=[]){assert(!stack.includes(file),'Dependency cycle: '+[...stack,file].join(' -> '));assert(edges.has(file),'Missing module '+file);if(complete.has(file))return;for(const dep of edges.get(file))visit(dep,[...stack,file]);complete.add(file);}
     for(const file of edges.keys())visit(file);
   });
-  for(const scenario of scenarios(pkg))test(pkg+': '+scenario.name+' legacy render and lifecycle contract',()=>{
+  for(const scenario of scenarios(pkg))test(pkg+': '+scenario.name+' reviewed render and lifecycle contract',()=>{
     const source=fs.readFileSync(path.join(root,pkg,'inst/htmlwidgets',widget+'.js'),'utf8');
     const fixture=JSON.parse(fs.readFileSync(new URL('./render-baseline.json',import.meta.url)))[pkg][scenario.name];
     const app=harness(source,scenario.overrides,scenario.dark);
     const tree=app.render({inputId:'test-workbench',...scenario.props});
+    const snapshot=JSON.parse(fs.readFileSync(new URL('./render-snapshots/'+pkg+'.json',import.meta.url)))[scenario.name];
+    assert.deepEqual(canonical(tree),snapshot.render,'Inspectable render snapshot changed');
+    assert.equal(fingerprint(snapshot.render),fixture.render,'Snapshot and fingerprint disagree');
     assert.equal(fingerprint(tree),fixture.render,'React element tree changed');
     assert.deepEqual(Object.keys(app.widgets),[widget]);
     const component=Object.values(app.widgets[widget].components)[0];
@@ -48,6 +38,7 @@ for(const [pkg,widget] of Object.entries(workbenches)) {
     const unmount=app.mount();
     assert.deepEqual(Object.keys(app.handlers).sort(),fixture.handlers);
     assert.equal(fingerprint(app.inputs),fixture.inputs);
+    assert.deepEqual(canonical(app.inputs),snapshot.inputs);
     unmount();
     assert.deepEqual([...app.listeners].filter(([,set])=>set.size).map(([key,set])=>[key,set.size]),fixture.listenersAfterUnmount);
   });

@@ -1,5 +1,9 @@
 # Independent-review follow-up — 11 December 2026
 
+> [Subsequent numerical repairs](NUMERICAL-REPAIR-2026-12-11.md) document
+> the IMP crash and six FOCEI failures. This report retains the original
+> findings and verification results for the earlier build.
+
 Reviewed reference: `27904131bb23e9cc60542f02104c39581ca9074a`.
 Original numerical baseline: `4d2173d170a3ba0cba23aec88d36385ae37dbff7`.
 The reviewed history is retained. Follow-up fixes/tooling are separate commits;

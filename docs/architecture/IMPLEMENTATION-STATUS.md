@@ -12,8 +12,9 @@ Current independent-review dispositions and evidence are recorded separately in
 `REVIEW-FOLLOWUP-2026-12-11.md`; the following table is historical verification
 of the reviewed commit, not a claim that no residual issues were found.
 
-The subsequent full 189-case capture is blocked by one abnormal candidate worker
-exit and six known FOCEI fixture failures; the original 22-fit gate still passes.
+The initial expanded run identified an abnormal worker exit and six FOCEI
+failures. See the [numerical repair report](NUMERICAL-REPAIR-2026-12-11.md)
+for the causes, regression tests and comparison with the original baseline.
 
 | Final-source check | Result / evidence |
 | --- | --- |

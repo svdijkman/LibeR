@@ -9,10 +9,9 @@ execution context. Their actual status is described below, not treated as a
 completed R-independent extraction. Review dispositions and follow-up evidence
 are in `REVIEW-FOLLOWUP-2026-12-11.md`.
 
-The subsequent 189-case check is not a full pass: an abnormal candidate worker
-exit blocks preservation, and six known FOCEI fixture failures also block
-qualification. The historical checks below must not be read as clearing these
-newly retained findings.
+The first 189-case check exposed an abnormal candidate worker exit and six
+FOCEI failures. The [numerical repair report](NUMERICAL-REPAIR-2026-12-11.md)
+tracks these findings separately from the historical checks below.
 
 It is an incremental migration, not a rewrite. Public R functions, widget names,
 Shiny event payloads, durable schemas, defaults, numerical policies and the

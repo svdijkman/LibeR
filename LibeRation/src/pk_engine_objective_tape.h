@@ -229,6 +229,7 @@ std::unique_ptr<PredictionTape> record_prediction_tape(
   std::vector<CppAD::AD<double>> dynamic(dynamic_values.begin(), dynamic_values.end());
   if (dynamic.empty()) CppAD::Independent(independent);
   else CppAD::Independent(independent, dynamic);
+  CppADRecordingGuard<double> recording;
   DynamicDataT<CppAD::AD<double>> dynamic_data;
   dynamic_data.n_rows = data.nrows();
   dynamic_data.values = dynamic;
@@ -247,6 +248,7 @@ std::unique_ptr<PredictionTape> record_prediction_tape(
     dynamic.empty() ? nullptr : &dynamic_data);
   auto tape = std::make_unique<PredictionTape>();
   tape->fun.Dependent(independent, predictions);
+  recording.release();
   tape->fun.optimize();
   tape->operation_count = tape->fun.size_op();
   tape->variable_count = tape->fun.size_var();

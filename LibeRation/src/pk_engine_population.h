@@ -874,7 +874,8 @@ class PopulationObjective : private PopulationObjectiveConfig {
       Rcpp::XPtr<NativeSubjectStore> store(retained_config_["subject_store"]);
       return store->view(subject);
     }
-    if (!subject_uses_dynamic_[index] && subject_data_[index] != R_NilValue) {
+    // Refreshing dynamic tape values does not discard a retained data frame.
+    if (subject_data_[index] != R_NilValue) {
       return event_data_view(subject_data_[index]);
     }
     if (!retained_config_.containsElementNamed("subject_materializer") ||
@@ -937,6 +938,7 @@ class PopulationObjective : private PopulationObjectiveConfig {
       dynamic_values.begin(), dynamic_values.end());
     if (dynamic.empty()) CppAD::Independent(independent);
     else CppAD::Independent(independent, dynamic);
+    CppADRecordingGuard<double> recording;
 
     std::vector<CppAD::AD<double>> dependent(
       fo_population_scalar_ ? 1U : primary_.size(), CppAD::AD<double>(0.0));
@@ -972,6 +974,7 @@ class PopulationObjective : private PopulationObjectiveConfig {
     }
     auto population = std::make_unique<ObjectiveTape>();
     population->fun.Dependent(independent, dependent);
+    recording.release();
     population->fun.optimize();
     population->domain_names = primary_[0]->domain_names;
     population->dynamic_values = std::move(dynamic_values);
@@ -1046,24 +1049,31 @@ class PopulationObjective : private PopulationObjectiveConfig {
       eta_vector[effect] = eta[effect];
     }
     const std::size_t index = static_cast<std::size_t>(subject);
+    // Record the whole set before replacing any owner. A failed curvature
+    // recording must not leave primary_ pointing into a destroyed tape.
+    std::unique_ptr<PredictionTape> prediction;
+    std::unique_ptr<ObjectiveTape> primary, curvature;
     if (is_fo()) {
-      owned_prediction_[index] = record_prediction_tape(
+      prediction = record_prediction_tape(
         *engine_, data, theta, eta_matrix, sigma);
-      owned_primary_[index] = record_fo_tape(
-        *engine_, *owned_prediction_[index], data, theta, sigma, omega,
+      primary = record_fo_tape(
+        *engine_, *prediction, data, theta, sigma, omega,
         fo_low_rank_, fo_low_rank_tolerance_,
         fo_low_rank_condition_tolerance_);
     } else {
-      owned_primary_[index] = record_objective_tape(
+      primary = record_objective_tape(
         *engine_, data, theta, eta_matrix, sigma, omega, interaction());
       if (has_curvature()) {
-        owned_prediction_[index] = record_prediction_tape(
+        prediction = record_prediction_tape(
           *engine_, data, theta, eta_matrix, sigma);
-        owned_curvature_[index] = record_curvature_tape(
-          *engine_, *owned_prediction_[index], *owned_primary_[index], data,
+        curvature = record_curvature_tape(
+          *engine_, *prediction, *primary, data,
           theta, eta_vector, sigma, omega, approximation_);
       }
     }
+    owned_prediction_[index] = std::move(prediction);
+    owned_primary_[index] = std::move(primary);
+    owned_curvature_[index] = std::move(curvature);
     primary_[index] = owned_primary_[index].get();
     curvature_[index] = has_curvature() ? owned_curvature_[index].get() : nullptr;
     subject_dynamic_[index] = primary_[index]->dynamic_values;
@@ -1119,8 +1129,11 @@ class PopulationObjective : private PopulationObjectiveConfig {
     return value[0];
   }
 
+  static constexpr double maximum_retape_eta_step = 2.0;
+
   EtaModeResult mode_at_once(int subject, const PopulationParameters& parameters,
-                          const Vector& start) {
+                             const Vector& start,
+                             bool recover_within_line_search = false) {
     const std::size_t index = static_cast<std::size_t>(subject);
     std::vector<double> point = objective_point(parameters, start);
     std::vector<std::size_t> positions(static_cast<std::size_t>(n_eta_));
@@ -1130,15 +1143,37 @@ class PopulationObjective : private PopulationObjectiveConfig {
     }
     Vector start_vector(n_eta_);
     for (int effect = 0; effect < n_eta_; ++effect) start_vector[effect] = start[effect];
+    EtaRetapeRecovery retape_recovery;
+    if (recover_within_line_search) {
+      retape_recovery = [this, subject, &parameters, &positions, index](
+          const std::vector<double>& trial,
+          const std::vector<double>& accepted) -> ObjectiveTape* {
+        Vector candidate(n_eta_);
+        double maximum_displacement = 0.0;
+        for (int effect = 0; effect < n_eta_; ++effect) {
+          const std::size_t position = positions[static_cast<std::size_t>(effect)];
+          candidate[effect] = trial[position];
+          maximum_displacement = std::max(maximum_displacement,
+            std::abs(trial[position] - accepted[position]));
+        }
+        // Retain the existing retape safety radius. Backtrack an extreme trial
+        // instead of clipping it into a new starting point and restarting BFGS.
+        if (!candidate.allFinite() ||
+            maximum_displacement > maximum_retape_eta_step) return nullptr;
+        record_primary_subject(subject, parameters, candidate, true);
+        return primary_[index];
+      };
+    }
     EtaModeResult result = objective_eta_mode_native(
       *primary_[index], std::move(point), positions, ConstVectorView<double>(start_vector.data(), start_vector.size()),
       eta_maxit_, tolerance_, false, nullptr, false,
-      [] { Rcpp::checkUserInterrupt(); });
+      [] { Rcpp::checkUserInterrupt(); }, retape_recovery);
     int total_iterations = result.iterations;
     int total_evaluations = result.evaluations;
     auto accept_relative_mode = [this, &parameters, &positions, index](
         EtaModeResult& candidate) {
-      if (candidate.convergence == 0) return;
+      if (candidate.convergence == 0 || !std::isfinite(candidate.value) ||
+          !candidate.gradient.allFinite()) return;
       const Vector gradient = candidate.gradient;
       const Vector eta = candidate.par;
       const double value = candidate.value;
@@ -1191,7 +1226,7 @@ class PopulationObjective : private PopulationObjectiveConfig {
       result = objective_eta_mode_native(
         *primary_[index], std::move(restart_point), positions, ConstVectorView<double>(restart_at.data(), restart_at.size()),
         eta_maxit_, tolerance_, false, nullptr, false,
-        [] { Rcpp::checkUserInterrupt(); });
+        [] { Rcpp::checkUserInterrupt(); }, retape_recovery);
       total_iterations += result.iterations;
       total_evaluations += result.evaluations;
       accept_relative_mode(result);
@@ -1204,10 +1239,12 @@ class PopulationObjective : private PopulationObjectiveConfig {
   EtaModeResult mode_at(int subject, const PopulationParameters& parameters,
                      const Vector& start) {
     Vector anchor = start;
-    for (int attempt = 0; attempt < 12; ++attempt) {
+    std::vector<Vector> recorded_anchors;
+    for (int attempt = 0; attempt <= 12; ++attempt) {
       try {
         return mode_at_once(subject, parameters, anchor);
       } catch (const TapePathChange& change) {
+        if (attempt == 12) break;
         Vector candidate = anchor;
         if (change.point().size() >= parameters.theta.size() +
                                    static_cast<std::size_t>(n_eta_)) {
@@ -1230,7 +1267,6 @@ class PopulationObjective : private PopulationObjectiveConfig {
         const double maximum = displacement.allFinite() ?
           displacement.lpNorm<Eigen::Infinity>() :
           std::numeric_limits<double>::infinity();
-        constexpr double maximum_retape_eta_step = 2.0;
         if (maximum > maximum_retape_eta_step) {
           candidate = anchor + displacement * (maximum_retape_eta_step / maximum);
         }
@@ -1246,9 +1282,20 @@ class PopulationObjective : private PopulationObjectiveConfig {
           }
         }
         if (!recorded) throw;
+        // A search restarted from the same fresh tape and ETA will repeat
+        // exactly. The incoming tape may be from another point, so only
+        // compare anchors recorded during this search.
+        if (std::find(recorded_anchors.begin(), recorded_anchors.end(), anchor) !=
+            recorded_anchors.end()) {
+          break;
+        }
+        recorded_anchors.push_back(anchor);
       }
     }
-    return mode_at_once(subject, parameters, anchor);
+    // Re-enter at the supplied ETA, not an unaccepted clipped trial. Preserve
+    // BFGS history and backtracking across subsequent trial retapes.
+    if (anchor != start) record_primary_subject(subject, parameters, start, true);
+    return mode_at_once(subject, parameters, start, true);
   }
 
   double guarded_tape_value(int subject, const PopulationParameters& parameters,

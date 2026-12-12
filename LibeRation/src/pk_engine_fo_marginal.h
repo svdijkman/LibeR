@@ -250,6 +250,7 @@ std::unique_ptr<ObjectiveTape> record_fo_tape(
     dynamic_values.begin(), dynamic_values.end());
   if (dynamic.empty()) CppAD::Independent(independent);
   else CppAD::Independent(independent, dynamic);
+  CppADRecordingGuard<double> recording;
   std::vector<CppAD::AD<double>> theta_ad(
     independent.begin(), independent.begin() + n_theta);
   std::vector<CppAD::AD<double>> sigma_ad(
@@ -422,6 +423,7 @@ std::unique_ptr<ObjectiveTape> record_fo_tape(
   }
   auto tape = std::make_unique<ObjectiveTape>();
   tape->fun.Dependent(independent, dependent);
+  recording.release();
   tape->fun.optimize();
   for (int index = 0; index < n_theta; ++index) {
     tape->domain_names.push_back("THETA_" + std::to_string(index + 1));

@@ -29,6 +29,7 @@ std::unique_ptr<ObjectiveTape> record_curvature_tape(
   }
   std::vector<CppAD::AD<double>> independent(point.begin(), point.end());
   CppAD::Independent(independent);
+  CppADRecordingGuard<double> recording;
   std::ostringstream messages;
   MatrixT<CppAD::AD<double>> curvature(n_eta, n_eta);
 
@@ -125,6 +126,7 @@ std::unique_ptr<ObjectiveTape> record_curvature_tape(
     curvature, "Conditional curvature determinant");
   auto tape = std::make_unique<ObjectiveTape>();
   tape->fun.Dependent(independent, dependent);
+  recording.release();
   tape->fun.optimize();
   tape->domain_names = objective_tape.domain_names;
   return tape;
@@ -138,6 +140,7 @@ std::unique_ptr<ObjectiveTape> record_objective_tape(
   for (double value : omega) point.push_back(value);
   std::vector<CppAD::AD<double>> independent(point.begin(), point.end());
   CppAD::Independent(independent);
+  CppADRecordingGuard<double> recording;
   std::size_t cursor = 0;
   std::vector<CppAD::AD<double>> theta_ad(static_cast<std::size_t>(theta.size()));
   for (auto& value : theta_ad) value = independent[cursor++];
@@ -152,6 +155,7 @@ std::unique_ptr<ObjectiveTape> record_objective_tape(
     engine, data, theta_ad, eta_ad, sigma_ad, omega_ad, interaction);
   auto tape = std::make_unique<ObjectiveTape>();
   tape->fun.Dependent(independent, dependent);
+  recording.release();
   tape->fun.optimize();
   tape->domain_names = parameter_names(theta.size(), eta.nrow(), eta.ncol(), sigma.size());
   for (int i = 0; i < omega.size(); ++i) {
@@ -198,6 +202,7 @@ std::unique_ptr<ObjectiveTape> record_shared_fo_objective_tape(
     dynamic_values.begin(), dynamic_values.end());
   if (dynamic.empty()) CppAD::Independent(independent);
   else CppAD::Independent(independent, dynamic);
+  CppADRecordingGuard<double> recording;
 
   std::size_t cursor = 0U;
   std::vector<CppAD::AD<double>> theta_ad(
@@ -263,6 +268,7 @@ std::unique_ptr<ObjectiveTape> record_shared_fo_objective_tape(
   std::vector<CppAD::AD<double>> dependent(1U, objective);
   auto tape = std::make_unique<ObjectiveTape>();
   tape->fun.Dependent(independent, dependent);
+  recording.release();
   tape->fun.optimize();
   tape->domain_names = parameter_names(
     theta.size(), eta.nrow(), eta.ncol(), sigma.size());

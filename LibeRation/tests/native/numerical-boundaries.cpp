@@ -47,7 +47,197 @@ struct SupportProbe : liberation::WeightedEtaSupport {
   void support_changed(bool shape) override { changes.push_back(shape); }
 };
 
+static std::unique_ptr<liberation::ObjectiveTape> retaping_quadratic(
+    double at, bool comparison, bool moving_optimum = false) {
+  using AD = CppAD::AD<double>;
+  std::vector<AD> x{at}, y(1);
+  CppAD::Independent(x);
+  libertad::RecordingGuard<double> recording;
+  const double target = moving_optimum ? 2.0 : 0.1;
+  const double scale = moving_optimum ? 1.0 : 100.0;
+  y[0] = scale * (x[0] - target) * (x[0] - target);
+  if (comparison && x[0] > 1.0 && moving_optimum) {
+    y[0] += 0.2 * (x[0] - 1.0) * (x[0] - 1.0);
+  }
+  auto tape = std::make_unique<liberation::ObjectiveTape>();
+  tape->fun.Dependent(x, y);
+  recording.release();
+  tape->fun.optimize();
+  tape->domain_names = {"ETA_1"};
+  return tape;
+}
+
+static void check_eta_retaping_recovery() {
+  const double start = 0.0;
+  {
+    // An overflow at the starting point cannot supply a gradient or Hessian.
+    using AD = CppAD::AD<double>;
+    liberation::ObjectiveTape tape;
+    std::vector<AD> x{start}, y(1);
+    CppAD::Independent(x);
+    libertad::RecordingGuard<double> recording;
+    y[0] = CppAD::exp(x[0]);
+    tape.fun.Dependent(x, y);
+    recording.release();
+    tape.domain_names = {"ETA_1"};
+    const double bad_start = 1000.0;
+    const auto failed = liberation::objective_eta_mode_native(
+      tape, {bad_start}, {0}, liberation::ConstVectorView<double>(&bad_start, 1),
+      50, 1e-7, true);
+    require(failed.convergence == 52 && !std::isfinite(failed.value) &&
+            failed.gradient.size() == 1 && !failed.gradient.allFinite() &&
+            failed.hessian.size() == 1 && !failed.hessian.allFinite(),
+            "Invalid ETA start returned usable derivatives.");
+  }
+  {
+    // Every descent trial crosses a jump and is rejected. The returned
+    // curvature must be that of the accepted left branch, even after replacing
+    // the original tape during the first trial.
+    auto record = [](double at) {
+      using AD = CppAD::AD<double>;
+      auto tape = std::make_unique<liberation::ObjectiveTape>();
+      std::vector<AD> x{at}, y(1);
+      CppAD::Independent(x);
+      libertad::RecordingGuard<double> recording;
+      y[0] = x[0] > 0.0 ? 1.0 + 3.0 * x[0] * x[0] : x[0] * x[0] - x[0];
+      tape->fun.Dependent(x, y);
+      recording.release();
+      tape->domain_names = {"ETA_1"};
+      return tape;
+    };
+    auto tape = record(start);
+    int replacements = 0;
+    const auto failed = liberation::objective_eta_mode_native(
+      *tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+      50, 1e-7, true, nullptr, false, {},
+      [&](const std::vector<double>& trial, const std::vector<double>&) {
+        ++replacements;
+        tape = record(trial[0]);
+        return tape.get();
+      });
+    require(replacements == 2 && failed.convergence == 52 &&
+            failed.par[0] == start && failed.value == 0.0 &&
+            failed.gradient[0] == -1.0 && failed.hessian(0, 0) == 2.0,
+            "Rejected ETA trials left derivatives on the wrong branch.");
+  }
+  auto control_tape = retaping_quadratic(start, false);
+  const auto control = liberation::objective_eta_mode_native(
+    *control_tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+    50, 1e-7, false);
+  require(control.convergence == 0 && std::abs(control.par[0] - 0.1) < 1e-12,
+          "Smooth quadratic control failed.");
+  {
+    int calls = 0;
+    auto unchanged_tape = retaping_quadratic(start, false);
+    const auto unchanged = liberation::objective_eta_mode_native(
+      *unchanged_tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+      50, 1e-7, false, nullptr, false, {},
+      [&](const std::vector<double>&, const std::vector<double>&)
+          -> liberation::ObjectiveTape* { ++calls; return nullptr; });
+    require(calls == 0 && unchanged.par == control.par &&
+            unchanged.value == control.value && unchanged.gradient == control.gradient &&
+            unchanged.convergence == control.convergence &&
+            unchanged.iterations == control.iterations &&
+            unchanged.evaluations == control.evaluations &&
+            unchanged.gradient_evaluations == control.gradient_evaluations &&
+            unchanged.optimizer_state_reused == control.optimizer_state_reused,
+            "An unused retaping callback changed legacy optimizer output.");
+  }
+  for (bool moving_optimum : {false, true}) {
+    auto tape = retaping_quadratic(start, true, moving_optimum);
+    bool path_guard = false;
+    try {
+      (void)liberation::objective_eta_mode_native(
+        *tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+        50, 1e-7, false);
+    } catch (const liberation::TapePathChange&) { path_guard = true; }
+    require(path_guard, "Conditional ETA path guard was bypassed.");
+    int retapes = 0, rejected_anchors = 0;
+    liberation::EtaRetapeRecovery recovery = [&](
+        const std::vector<double>& trial,
+        const std::vector<double>& accepted) -> liberation::ObjectiveTape* {
+      if (std::abs(trial[0] - accepted[0]) > 2.0) {
+        ++rejected_anchors;
+        return nullptr;
+      }
+      tape = retaping_quadratic(trial[0], true, moving_optimum);
+      ++retapes;
+      return tape.get();
+    };
+    const auto recovered = liberation::objective_eta_mode_native(
+      *tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+      50, 1e-7, true, nullptr, false, {}, recovery);
+    const double optimum = moving_optimum ? 11.0 / 6.0 : 0.1;
+    require(recovered.convergence == 0 &&
+            std::abs(recovered.par[0] - optimum) < 1e-9 && retapes > 0,
+            "Retaping did not preserve the line search across tape replacement.");
+    require(std::abs(recovered.gradient[0]) < 1e-7 &&
+            std::abs(recovered.hessian(0, 0) - (moving_optimum ? 2.4 : 200.0)) < 1e-10,
+            "Recovered mode differentiated a stale comparison path.");
+    if (!moving_optimum) {
+      require(rejected_anchors > 0 && recovered.par[0] == control.par[0] &&
+              recovered.value == control.value,
+              "Extreme trial rejection changed the smooth quadratic optimum.");
+    }
+  }
+  {
+    auto tape = retaping_quadratic(start, true);
+    int rejected_recordings = 0;
+    const auto recovered = liberation::objective_eta_mode_native(
+      *tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+      50, 1e-7, false, nullptr, false, {},
+      [&](const std::vector<double>&, const std::vector<double>&)
+          -> liberation::ObjectiveTape* {
+        ++rejected_recordings;
+        throw std::domain_error("Synthetic provisional recording failure");
+      });
+    require(rejected_recordings > 0 && recovered.convergence == 0 &&
+            std::abs(recovered.par[0] - 0.1) < 1e-12,
+            "A failed provisional recording did not backtrack safely.");
+  }
+  {
+    auto tape = retaping_quadratic(start, true);
+    int replacements = 0;
+    bool guarded = false;
+    try {
+      (void)liberation::objective_eta_mode_native(
+        *tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+        50, 1e-7, false, nullptr, false, {},
+        [&](const std::vector<double>&, const std::vector<double>&)
+            -> liberation::ObjectiveTape* {
+          ++replacements;
+          // Deliberately return a fresh tape on the wrong branch. Recovery
+          // must stop at its bound, never accept derivatives from that tape.
+          tape = retaping_quadratic(start, true);
+          return tape.get();
+        });
+    } catch (const liberation::TapePathChange&) { guarded = true; }
+    require(guarded && replacements == 2,
+            "Repeatedly invalid replacement tapes did not fail closed.");
+  }
+  for (bool recording_error : {false, true}) {
+    auto tape = retaping_quadratic(2.0, true);
+    int calls = 0;
+    bool guarded = false;
+    try {
+      (void)liberation::objective_eta_mode_native(
+        *tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+        50, 1e-7, false, nullptr, false, {},
+        [&](const std::vector<double>&, const std::vector<double>&)
+            -> liberation::ObjectiveTape* {
+          ++calls;
+          if (recording_error) throw std::domain_error("Synthetic initial recording failure");
+          return nullptr;
+        });
+    } catch (const liberation::TapePathChange&) { guarded = !recording_error; }
+      catch (const std::domain_error&) { guarded = recording_error; }
+    require(guarded && calls == 1,
+            "Invalid initial-point retaping was silently accepted.");
+  }
+}
+
 int main() {
+  check_eta_retaping_recovery();
   static_assert(!std::is_default_constructible<liberation::ModelEngine>::value,
                 "Compiled model configuration requires the validating adapter.");
   using Column = liberation::NativeEventColumn;

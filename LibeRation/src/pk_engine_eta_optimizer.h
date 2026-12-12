@@ -191,6 +191,13 @@ inline void eta_optimizer_store_inverse(ObjectiveTape& tape,
   ++tape.eta_optimizer_state_updates;
 }
 
+// A caller may replace an invalid comparison-path tape at the requested point.
+// Reacquire the returned pointer after recording: the caller can destroy the
+// previously owned tape while replacing it. A null result rejects a line-search
+// trial; it is not permission to evaluate derivatives on a stale tape.
+using EtaRetapeRecovery = std::function<ObjectiveTape*(
+  const std::vector<double>&, const std::vector<double>&)>;
+
 EtaModeResult objective_eta_mode_native(
     ObjectiveTape& tape, std::vector<double> point,
     const std::vector<std::size_t>& positions,
@@ -198,7 +205,8 @@ EtaModeResult objective_eta_mode_native(
     bool exact_hessian,
     const EtaPriorAdjustment* prior_adjustment = nullptr,
     bool reuse_optimizer_state = false,
-    const std::function<void()>& interrupt = {}) {
+    const std::function<void()>& interrupt = {},
+    const EtaRetapeRecovery& retape_recovery = {}) {
   const Eigen::Index dimension = static_cast<Eigen::Index>(positions.size());
   if (start.size() != static_cast<std::size_t>(dimension)) {
     throw std::invalid_argument("ETA starting point has the wrong length.");
@@ -211,21 +219,56 @@ EtaModeResult objective_eta_mode_native(
     eta[i] = start[i];
     point[positions[static_cast<std::size_t>(i)]] = eta[i];
   }
-  EtaEvaluation current = objective_eta_evaluate(tape, point, positions, true);
+  ObjectiveTape* active_tape = &tape;
+  const auto evaluate = [&](const std::vector<double>& evaluation_point,
+                            bool gradient, bool trial) {
+    for (int retry = 0; ; ++retry) {
+      try {
+        return objective_eta_evaluate(
+          *active_tape, evaluation_point, positions, gradient);
+      } catch (const TapePathChange&) {
+        if (!retape_recovery || retry >= 2) throw;
+        ObjectiveTape* replacement = nullptr;
+        try {
+          replacement = retape_recovery(evaluation_point, point);
+        } catch (const std::domain_error&) {
+          // A recording failure at a provisional trial is a rejected trial,
+          // not a reason to move the accepted point or discard BFGS state.
+          if (trial) return EtaEvaluation{};
+          throw;
+        }
+        if (!replacement) {
+          if (trial) return EtaEvaluation{};
+          throw;
+        }
+        active_tape = replacement;
+      }
+    }
+  };
+  EtaEvaluation current = evaluate(point, true, false);
   apply_eta_prior_adjustment(current, eta, prior_adjustment, true);
+  // An invalid zero-order sweep has no gradient to copy or differentiate.
+  // Keep the failed mode dimensioned and never report zero derivatives.
+  if (!current.finite) {
+    const double invalid = std::numeric_limits<double>::quiet_NaN();
+    const Eigen::Index size = exact_hessian ? dimension : 0;
+    return EtaModeResult{std::move(eta), current.value, 52,
+      Matrix::Constant(size, size, invalid), Vector::Constant(dimension, invalid),
+      0, 1, 1, false};
+  }
   int evaluations = 1;
   int gradient_evaluations = 1;
-  int convergence = current.finite ? 1 : 52;
+  int convergence = 1;
   int iterations = 0;
   bool optimizer_state_reused = false;
   Matrix inverse = eta_optimizer_initial_inverse(
-    tape, dimension, reuse_optimizer_state, optimizer_state_reused);
+    *active_tape, dimension, reuse_optimizer_state, optimizer_state_reused);
   const Matrix identity = Matrix::Identity(dimension, dimension);
   // Require a gradient-based stop so that warm starts do not change the
   // conditional objective through an early relative-function-value stop.
   const double gradient_tolerance = std::max(1e-8, tolerance);
 
-  for (int iteration = 0; current.finite && iteration < maxit; ++iteration) {
+  for (int iteration = 0; iteration < maxit; ++iteration) {
     iterations = iteration;
     if (current.gradient.lpNorm<Eigen::Infinity>() <= gradient_tolerance) {
       convergence = 0;
@@ -251,7 +294,7 @@ EtaModeResult objective_eta_mode_native(
       for (Eigen::Index i = 0; i < dimension; ++i) {
         candidate_point[positions[static_cast<std::size_t>(i)]] = candidate_eta[i];
       }
-      candidate = objective_eta_evaluate(tape, candidate_point, positions, false);
+      candidate = evaluate(candidate_point, false, true);
       const double objective_value = candidate.value;
       apply_eta_prior_adjustment(
         candidate, candidate_eta, prior_adjustment, false);
@@ -269,7 +312,7 @@ EtaModeResult objective_eta_mode_native(
       break;
     }
     candidate = objective_eta_reverse_current(
-      tape, accepted_objective_value, positions);
+      *active_tape, accepted_objective_value, positions);
     apply_eta_prior_adjustment(
       candidate, candidate_eta, prior_adjustment, true);
     ++gradient_evaluations;
@@ -300,28 +343,30 @@ EtaModeResult objective_eta_mode_native(
     if ((iteration + 1) % 20 == 0 && interrupt) interrupt();
   }
 
-  if (current.finite && convergence != 0 &&
+  // With trial retaping a rejected point may have replaced the entire tape.
+  // Restore the accepted branch before handing it back to the caller.
+  if (convergence == 52 && retape_recovery) {
+    if (!evaluate(point, false, false).finite) {
+      throw std::domain_error("Cannot restore the accepted conditional objective.");
+    }
+    ++evaluations;
+  }
+  if (convergence != 0 &&
       current.gradient.lpNorm<Eigen::Infinity>() <= 10.0 * gradient_tolerance) {
     convergence = 0;
   }
   Matrix hessian = exact_hessian ?
-    objective_eta_hessian(tape, point, positions, false) :
+    objective_eta_hessian(*active_tape, point, positions, false) :
     Matrix::Zero(0, 0);
   if (exact_hessian && prior_adjustment) {
     hessian += 2.0 * (
       prior_adjustment->prior_precision - prior_adjustment->base_precision);
     hessian = 0.5 * (hessian + hessian.transpose()).eval();
   }
-  if (current.finite && convergence == 0) {
-    eta_optimizer_store_inverse(tape, inverse, reuse_optimizer_state);
+  if (convergence == 0) {
+    eta_optimizer_store_inverse(*active_tape, inverse, reuse_optimizer_state);
   }
-  Vector par(dimension);
-  Vector gradient(dimension);
-  for (Eigen::Index i = 0; i < dimension; ++i) {
-    par[i] = eta[i];
-    gradient[i] = current.gradient[i];
-  }
-  return EtaModeResult{std::move(par), current.value, convergence,
-    std::move(hessian), std::move(gradient), iterations, evaluations,
+  return EtaModeResult{std::move(eta), current.value, convergence,
+    std::move(hessian), std::move(current.gradient), iterations, evaluations,
     gradient_evaluations, optimizer_state_reused};
 }

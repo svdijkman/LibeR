@@ -86,7 +86,7 @@ LaplaceProposalResult StochasticEtaCollection::laplace_proposal_native(
         }
         converged = mode.convergence == 0;
         if (!converged && std::isfinite(value) &&
-            std::isfinite(gradient_norm) &&
+            gradient_eigen.allFinite() && std::isfinite(gradient_norm) &&
             gradient_norm <= std::max(
               10.0 * tolerance, tolerance * (1.0 + std::abs(value)))) {
           converged = true;

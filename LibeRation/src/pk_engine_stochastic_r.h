@@ -243,6 +243,23 @@ Rcpp::List r_api_liberation_weighted_eta_context_telemetry(SEXP context_pointer)
   return context->telemetry();
 }
 
+// Keep the external pointer rooted throughout optimization (including ODE
+// recording) and result allocation. A raw SEXP alone cannot prevent R from
+// finalizing the L-BFGS history while the native M-step still uses it.
+static Rcpp::XPtr<SaemLbfgsState> saem_optimizer_state(SEXP existing) {
+  constexpr const char* state_class = "liberation_saem_lbfgs_state_ptr";
+  if (!Rf_isNull(existing)) {
+    if (TYPEOF(existing) != EXTPTRSXP || !Rf_inherits(existing, state_class) ||
+        !R_ExternalPtrAddr(existing)) {
+      throw std::invalid_argument("Invalid or expired native SAEM optimizer state.");
+    }
+    return Rcpp::XPtr<SaemLbfgsState>(existing);
+  }
+  Rcpp::XPtr<SaemLbfgsState> pointer(new SaemLbfgsState(), true);
+  pointer.attr("class") = Rcpp::CharacterVector::create(state_class, "externalptr");
+  return pointer;
+}
+
 Rcpp::List r_api_liberation_saem_mstep(
     const Rcpp::List& tape_pointers, const Rcpp::NumericMatrix& eta,
     const Rcpp::NumericVector& theta, const Rcpp::NumericVector& sigma,
@@ -257,22 +274,10 @@ Rcpp::List r_api_liberation_saem_mstep(
   liberation::SaemFixedEtaObjective objective(
     tape_pointers, eta, theta, sigma, omega, theta_free, sigma_free,
     prior_config);
-  SEXP state_result = optimizer_state;
-  liberation::SaemLbfgsState* state = nullptr;
-  if (Rf_isNull(optimizer_state)) {
-    auto created = std::make_unique<liberation::SaemLbfgsState>();
-    Rcpp::XPtr<liberation::SaemLbfgsState> pointer(created.release(), true);
-    pointer.attr("class") = Rcpp::CharacterVector::create(
-      "liberation_saem_lbfgs_state_ptr", "externalptr");
-    state = pointer.get();
-    state_result = pointer;
-  } else {
-    Rcpp::XPtr<liberation::SaemLbfgsState> pointer(optimizer_state);
-    state = pointer.get();
-  }
+  auto state = saem_optimizer_state(optimizer_state);
   Rcpp::List result = liberation::optimize_saem_fixed_eta(
     objective, lower, upper, maxit, tolerance, trace, *state);
-  result["optimizer_state"] = state_result;
+  result["optimizer_state"] = state;
   return result;
 }
 
@@ -290,22 +295,10 @@ Rcpp::List r_api_liberation_saem_weighted_mstep(
   Rcpp::XPtr<liberation::WeightedEtaCollection> weighted(weighted_context);
   liberation::SaemFixedEtaObjective objective(
     *weighted, theta, sigma, omega, theta_free, sigma_free, prior_config);
-  SEXP state_result = optimizer_state;
-  liberation::SaemLbfgsState* state = nullptr;
-  if (Rf_isNull(optimizer_state)) {
-    auto created = std::make_unique<liberation::SaemLbfgsState>();
-    Rcpp::XPtr<liberation::SaemLbfgsState> pointer(created.release(), true);
-    pointer.attr("class") = Rcpp::CharacterVector::create(
-      "liberation_saem_lbfgs_state_ptr", "externalptr");
-    state = pointer.get();
-    state_result = pointer;
-  } else {
-    Rcpp::XPtr<liberation::SaemLbfgsState> pointer(optimizer_state);
-    state = pointer.get();
-  }
+  auto state = saem_optimizer_state(optimizer_state);
   Rcpp::List result = liberation::optimize_saem_fixed_eta(
     objective, lower, upper, maxit, tolerance, trace, *state);
-  result["optimizer_state"] = state_result;
+  result["optimizer_state"] = state;
   result["backend"] = "native-cpp-weighted-eta-lbfgs";
   return result;
 }

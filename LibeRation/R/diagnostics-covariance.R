@@ -68,13 +68,14 @@
 .nm_imp_information_objective <- function(context, map, normals, anchor,
                                           eta_maxit, tolerance,
                                           adaptive = TRUE,
-                                          initial_eta = NULL) {
+                                          initial_eta = NULL,
+                                          cached_modes = NULL) {
   anchor <- as.numeric(anchor)
   parameters <- map$decode(anchor)
   proposal_started <- proc.time()[["elapsed"]]
   proposals <- .nm_imp_prepare_proposals(
     context, parameters, normals, eta_maxit, tolerance,
-    adaptive = adaptive, initial_eta = initial_eta
+    adaptive = adaptive, initial_eta = initial_eta, cached_modes = cached_modes
   )
   if (any(!vapply(proposals, function(proposal) isTRUE(proposal$valid), logical(1)))) {
     .nm_stop("Unable to construct finite importance proposals for covariance.")
@@ -138,6 +139,14 @@
   objective <- function(outer) evaluate(outer)$value
   attr(objective, "gradient") <- function(outer) evaluate(outer)$gradient
   attr(objective, "subject_scores") <- function(outer) evaluate(outer)$scores
+  # Vary only the quadrature nodes. Reoptimising between grids could move
+  # the proposal and confound the check for integration error.
+  attr(objective, "with_grid") <- function(nodes) {
+    .nm_imp_information_objective(
+      context, map, nodes, anchor, eta_maxit, tolerance, adaptive, initial_eta,
+      cached_modes = if (isTRUE(adaptive)) lapply(proposals, `[[`, "mode")
+    )
+  }
   attr(objective, "objective_backend") <- "fixed-proposal-importance-score"
   attr(objective, "eta_warm_start") <- telemetry$eta_warm_start
   attr(objective, "telemetry") <- function() list(
@@ -381,13 +390,83 @@
   )
 }
 
+# Compare diagonal and off-diagonal entries in units of marginal scales.
+# A small absolute difference can be significant for a low-variance parameter.
+.nm_covariance_grid_change <- function(current, previous) {
+  if (any(!is.finite(current)) || any(!is.finite(previous)) ||
+      any(diag(current) <= 0) || any(diag(previous) <= 0)) return(Inf)
+  scale <- sqrt(diag(previous))
+  max(abs(current - previous) / outer(scale, scale))
+}
+
+# Holding the proposal fixed can require more nodes for the score Jacobian
+# than for the likelihood. A positive first refinement alone is insufficient.
+.nm_gq_refine_information <- function(context, design, make_objective, at,
+                                       initial, scale, tolerance, sandwich) {
+  reason <- paste0(
+    "GQ information is materially indefinite (minimum eigenvalue ",
+    format(min(initial$eigenvalues), digits = 7), "). "
+  )
+  if (design$resolved_grid != "tensor" || context$n_eta < 1L) {
+    .nm_stop(reason, "Check the fitted point and integration grid.")
+  }
+  order <- design$quadrature_order
+  limit <- 50L # LibeRtAD tensor order limit
+  while (limit > order && !.nm_gq_tensor_fits(limit, context$n_eta, design$max_points)) {
+    limit <- limit - 1L
+  }
+  previous <- NULL
+  target <- 1e-3
+  history <- data.frame(order = order, minimum = min(initial$eigenvalues),
+                        change = NA_real_)
+  while (order < limit) {
+    # Grow by roughly half, keeping the same node parity where possible.
+    # Doubling the order would multiply tensor cost by 2^n_eta each time.
+    order <- min(limit, order + 2L * as.integer(ceiling(order / 4)))
+    next_design <- .nm_gq_design(context, order = order, grid = "tensor",
+                                 max_points = design$max_points)
+    objective <- make_objective(next_design$normals)
+    information <- .nm_marginal_score_information(objective, at)
+    bread <- scale * information$matrix
+    info <- .nm_regularized_information(bread, tolerance)
+    history <- rbind(history, data.frame(
+      order = order, minimum = min(info$eigenvalues), change = NA_real_
+    ))
+    if (!info$stable) {
+      previous <- NULL
+      next
+    }
+    inverse <- solve(bread)
+    covariance <- if (sandwich) {
+      scores <- attr(objective, "subject_scores")(at) * (2 * scale)
+      inverse %*% crossprod(scores) %*% inverse
+    } else inverse
+    if (!is.null(previous)) {
+      change <- max(.nm_covariance_grid_change(bread, previous$bread),
+                    .nm_covariance_grid_change(covariance, previous$covariance))
+      history$change[nrow(history)] <- change
+      if (is.finite(change) && change <= target) {
+        return(list(design = next_design, objective = objective, bread = bread,
+                    information = information,
+                    refinement = list(history = history, tolerance = target)))
+      }
+    }
+    previous <- list(bread = bread, covariance = covariance)
+  }
+  .nm_stop(reason, "No two successive finer tensor rules agreed within the ",
+           "point and order limits. Orders tried: ", paste(history$order, collapse = ", "),
+           ". Check the fit and integration settings.")
+}
+
 #' Covariance step for a fitted model
 #'
 #' @param fit An `nm_fit`.
 #' @param type `hessian`/`r` uses the population-objective Hessian,
 #'   `opg`/`s` uses the subject-score matrix, and `sandwich` (the
 #'   default) uses R-inverse S R-inverse. `auto` prefers a well-conditioned R
-#'   matrix and falls back to sandwich or S.
+#'   matrix and falls back to sandwich or S. If GQ information remains
+#'   materially indefinite or refinement fails, only `auto` may switch
+#'   to a stable S matrix. Explicit R and sandwich requests fail.
 #' @param hessian_backend Hessian implementation. `"auto"` uses the native
 #'   CppAD/implicit-mode Hessian for deterministic compiled objectives. GQ,
 #'   IMP, and SAEM use an estimator-specific numerical Jacobian of their fixed
@@ -405,9 +484,12 @@
 #' @param samples Target integration budget for IMP/SAEM marginal information.
 #'   Low-dimensional ETA integrals use a tensor Gauss--Hermite design near this
 #'   budget; higher-dimensional integrals use this many random-normal samples.
-#'   The default reuses the IMP fit sample count or uses 200 for SAEM. GQ fits
-#'   reuse their estimation grid, tensor order or Smolyak level, and point
-#'   limit.
+#'   The default reuses the IMP fit sample count or uses 200 for SAEM. GQ starts
+#'   with the fitting grid. For materially indefinite information, tensor GQ
+#'   tries higher orders within the fitted point limit. Two successive stable
+#'   rules must agree on information and covariance to 0.001 in units of
+#'   marginal scales. See `marginal_information$refinement` for the orders
+#'   tried. The fitted parameters and Smolyak level never change.
 #' @param seed Common-random-number seed used by the random-normal fallback for
 #'   IMP/SAEM information.
 #' @param eta_maxit Maximum conditional ETA iterations for GQ/IMP/SAEM
@@ -495,6 +577,7 @@ nm_cov_step <- function(fit,
   bread_exact <- FALSE
   bread_fallback <- NULL
   marginal_information <- NULL
+  refinement <- NULL
   objective <- NULL
   if (marginal && (need_bread || need_meat)) {
     objective <- .nm_cov_objective(
@@ -599,6 +682,29 @@ nm_cov_step <- function(fit,
       }
     }
   }
+  if (fit$method == "GQ" && !is.null(bread)) {
+    initial <- .nm_regularized_information(bread, tolerance)
+    if (min(initial$eigenvalues) < -initial$floor) {
+      refined <- tryCatch(.nm_gq_refine_information(
+        context, marginal_design, attr(objective, "with_grid"), at, initial,
+        information_scale, tolerance, type == "sandwich"
+      ), error = identity)
+      if (inherits(refined, "error")) {
+        bread_error <- bread_fallback <- conditionMessage(refined)
+        if (type != "auto") .nm_stop("R-matrix covariance failed: ", bread_error)
+        bread <- NULL
+        bread_source <- NULL
+      } else {
+        objective <- refined$objective
+        bread <- refined$bread
+        marginal_design <- refined$design
+        samples <- marginal_design$actual_samples
+        marginal_information <- refined$information
+        refinement <- refined$refinement
+        bread_source <- paste(bread_source, "with tensor order refinement")
+      }
+    }
+  }
   if (type == "auto" && (is.null(bread) ||
       !.nm_regularized_information(bread, tolerance)$stable)) {
     need_meat <- TRUE
@@ -631,6 +737,11 @@ nm_cov_step <- function(fit,
     } else if (!is.null(bread) && !is.null(meat)) {
       type <- "sandwich"
     } else if (!is.null(meat)) {
+      if (fit$method == "GQ" && !is.null(bread_fallback) &&
+          !.nm_regularized_information(meat, tolerance)$stable) {
+        .nm_stop("Automatic covariance failed: ", bread_fallback,
+                 " The GQ subject-score matrix is also unstable.")
+      }
       type <- "opg"
     } else {
       .nm_stop(
@@ -711,7 +822,8 @@ nm_cov_step <- function(fit,
       marginal_information[c(
         "evaluations", "one_sided_parameters", "maximum_asymmetry",
         "relative_step"
-      )]
+      )],
+      if (!is.null(refinement)) list(refinement = refinement)
     ) else NULL,
     samples = if (marginal) samples else NULL,
     actual_samples = if (marginal) marginal_design$actual_samples else NULL,

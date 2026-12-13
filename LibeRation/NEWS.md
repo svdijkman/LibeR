@@ -1,5 +1,8 @@
 # LibeRation development version
 
+- Checks materially negative GQ information before computing standard errors.
+  Tensor quadrature can refine the covariance grid within the original point
+  limit, keeping the fit fixed. The result records the orders and agreement.
 - Enforces the weighted ODE tape limit across subjects when support sizes
   change. Unused tapes stay cached only while the configured limit permits.
 - Computes the exact conditional Hessian at the returned ETA after a rejected

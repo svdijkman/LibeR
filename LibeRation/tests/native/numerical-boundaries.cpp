@@ -109,6 +109,29 @@ static void check_rejected_eta_trial_hessian() {
   }
 }
 
+static void check_nonfinite_eta_trial_gradient() {
+  // f(x) = 2 sqrt(1 - x) + x^2. The first trial at x = 1 satisfies
+  // Armijo, but its gradient is singular and the optimizer keeps x = 0.
+  using AD = CppAD::AD<double>;
+  const double start = 0.0;
+  liberation::ObjectiveTape tape;
+  std::vector<AD> x{start}, y(1);
+  CppAD::Independent(x);
+  libertad::RecordingGuard<double> recording;
+  y[0] = 2.0 * CppAD::sqrt(1.0 - x[0]) + x[0] * x[0];
+  tape.fun.Dependent(x, y);
+  recording.release();
+  tape.domain_names = {"ETA_1"};
+  const auto mode = liberation::objective_eta_mode_native(
+    tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+    50, 1e-7, true);
+  require(mode.convergence == 52 && mode.iterations == 0 &&
+          mode.evaluations == 3 && mode.gradient_evaluations == 2 &&
+          mode.par[0] == start && mode.value == 2.0 &&
+          mode.gradient[0] == -1.0 && mode.hessian(0, 0) == 1.5,
+          "Singular trial gradient left curvature at the discarded trial.");
+}
+
 static void check_eta_retaping_recovery() {
   const double start = 0.0;
   {
@@ -280,6 +303,7 @@ static void check_eta_retaping_recovery() {
 
 int main() {
   check_rejected_eta_trial_hessian();
+  check_nonfinite_eta_trial_gradient();
   check_eta_retaping_recovery();
   static_assert(!std::is_default_constructible<liberation::ModelEngine>::value,
                 "Compiled model configuration requires the validating adapter.");

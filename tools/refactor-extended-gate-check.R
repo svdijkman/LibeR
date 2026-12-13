@@ -275,6 +275,7 @@ approval_checks <- function() {
   invalid <- function(document, base = b, candidate = h) check(rejected(compare(base, candidate, document)))
   a <- approval; a$approved_by <- " "; invalid(a)
   a <- approval; a$approved_at <- "unknown"; invalid(a)
+  a <- approval; a$approved_at <- "2026-02-30T10:00:00Z"; invalid(a)
   a <- approval; a$schema <- 9L; invalid(a)
   a <- approval; a$allow_all <- TRUE; invalid(a)
   a <- approval; a$transitions <- list(); invalid(a)
@@ -360,6 +361,15 @@ approval_checks <- function() {
   report <- readRDS(report_file)
   check(!report$preservation_pass && report$qualification_pass)
   check(identical(report$approval_source$sha256, .liber_extended_file_hash(approval_file)))
+  for (path in c(base_file, candidate_file, report_file, approval_file, patch, regression)) {
+    cli <- command(c("--check=qualification", paste0("--approvals=", approval_file), paste0("--report=", path)))
+    check(cli$status != 0L && grepl("new comparison report", cli$stderr, fixed = TRUE))
+  }
+  # A file containing JSON null decodes to R NULL. Supplying it explicitly
+  # must fail even for an otherwise strictly passing comparison.
+  writeLines("null", approval_file)
+  cli <- command(paste0("--approvals=", approval_file))
+  check(cli$status != 0L && grepl("null document", cli$stderr, fixed = TRUE))
   check(identical(before, vapply(c(base_file, candidate_file), .liber_extended_file_hash, character(1))))
 }
 approval_checks()

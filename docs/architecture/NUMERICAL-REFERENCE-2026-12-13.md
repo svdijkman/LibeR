@@ -48,6 +48,12 @@ File hashes include the execution journal, so new captures can have identical
 results and distinct file hashes. Always validate the full capture and compare
 using the matching harness. The digest alone cannot establish qualification.
 
+The five fixture files at commit `986db97` reproduce this manifest. Later
+command-line safeguards change the driver fingerprint. To replay the historical
+decision, set `--root` to the archived fixture directory from that commit and
+use the original approval with its evidence. Comparing a new build always
+requires a separate run.
+
 Run [the release command](../../tools/README-refactor-extended.md#release-entry-point)
 in strict mode when comparing a later change against this reference. If the
 harness changes, use it to capture both builds afresh. Retain the previous

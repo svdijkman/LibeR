@@ -35,13 +35,19 @@ if (action == "manifest") {
 }
 
 if (action == "compare") {
+  check <- match.arg(option("check", "preservation"), c("preservation", "qualification"))
+  report <- if (!is.null(option("report"))) required("report")
+  if (!is.null(report) && (file.exists(report) || file.exists(paste0(report, ".previous")))) {
+    stop("Supply a new comparison report path. Existing evidence must be retained.", call. = FALSE)
+  }
   .liber_extended_assert_evidence_path(required("baseline"))
   .liber_extended_assert_evidence_path(required("candidate"))
   approvals <- approval_path <- approval_hash <- NULL
   if (!is.null(option("approvals"))) {
-    approval_path <- normalizePath(option("approvals"), winslash = "/", mustWork = TRUE)
+    approval_path <- normalizePath(required("approvals"), winslash = "/", mustWork = TRUE)
     approval_hash <- .liber_extended_file_hash(approval_path)
     approvals <- jsonlite::fromJSON(approval_path, simplifyVector = FALSE)
+    if (is.null(approvals)) stop("A null document cannot record an approval.", call. = FALSE)
   }
   result <- .liber_extended_compare(readRDS(required("baseline")),
                                     readRDS(required("candidate")), manifest, approvals, root)
@@ -72,8 +78,7 @@ if (action == "compare") {
   if (nrow(interesting)) print(interesting, row.names = FALSE)
   cat("Compared numeric leaves:", sum(result$cases$numeric_leaves), "\n")
   cat("Preservation is not convergence, external validation, or clinical qualification.\n")
-  if (!is.null(option("report"))) save_capture(result, option("report"))
-  check <- match.arg(option("check", "preservation"), c("preservation", "qualification"))
+  if (!is.null(report)) save_capture(result, report)
   code <- if (check == "preservation") {
     if (result$preservation_pass) 0L else 1L
   } else if (!result$comparison_pass) 1L else if (!result$qualification_pass) 2L else 0L

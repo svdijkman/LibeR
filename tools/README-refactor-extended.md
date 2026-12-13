@@ -267,10 +267,9 @@ the corrected reference start in strict mode without the previous approval.
 When the harness changes, recapture the reference and the candidate under
 the same new fixture. Never carry an approval across a manifest change.
 
-It installs nothing, requires a new/empty evidence directory and records the
+The wrapper installs nothing, requires a new or empty evidence directory and records the
 installed artifact hashes, exact step arguments, exit statuses and each step's
-log.
-The two libraries must be distinct. Fixture and installed artifact hashes are
+log. The two libraries must be distinct. Fixture and installed artifact hashes are
 rechecked before and after each step. Whole-step time limits also cover the
 original in-process gate: verifier checks get at most 60 seconds, the original
 fit gate 300 seconds, comparison 120 seconds, and each full extended capture

@@ -403,7 +403,11 @@
   for (field in c("approval_id", "approved_by", "approved_at", "rationale")) {
     if (!text_scalar(approval[[field]])) fail(paste("missing", field))
   }
-  if (!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", approval$approved_at)) fail("approved_at must use UTC ISO-8601 seconds.")
+  utc <- "%Y-%m-%dT%H:%M:%SZ"
+  instant <- strptime(approval$approved_at, utc, tz = "UTC")
+  if (is.na(instant) || !identical(format(instant, utc, tz = "UTC"), approval$approved_at)) {
+    fail("approved_at must be a valid UTC timestamp with ISO-8601 seconds.")
+  }
   expected <- list(manifest_sha256 = .liber_extended_hash(manifest),
                    baseline_build_sha256 = .liber_extended_hash(base$provenance),
                    candidate_build_sha256 = .liber_extended_hash(candidate$provenance))

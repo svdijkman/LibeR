@@ -23,6 +23,12 @@ The corrected reference contains **184 successes and five expected rejections**.
 
 Strict preservation against `4d2173d` failed on the six corrections. The
 reviewed comparison passed and was replayed against the saved captures.
+The release wrapper at `986db97` subsequently ran both builds again with
+the original approval. All seven steps passed. An independent replay
+confirmed that each build reproduced its 189 saved records, including
+warnings, and that the reviewed report matched the archived report exactly.
+Strict preservation still failed on those six cases.
+
 These short fixtures do not establish population convergence or clinical
 validity. In particular the six FOCEI fits stopped at the outer iteration limit.
 

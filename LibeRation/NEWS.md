@@ -1,5 +1,7 @@
 # LibeRation development version
 
+- Enforces the weighted ODE tape limit across subjects when support sizes
+  change. Unused tapes stay cached only while the configured limit permits.
 - Computes the exact conditional Hessian at the returned ETA after a rejected
   line search. Previously the last trial could supply the curvature even for
   a mode that passed the relaxed gradient test. This can change adaptive

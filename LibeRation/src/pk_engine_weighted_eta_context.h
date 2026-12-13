@@ -720,16 +720,34 @@ class WeightedEtaCollection : public WeightedEtaSupport {
     if (retape) ++tape_retapes_;
   }
 
+  void reserve_ode_support_capacity() {
+    const long long active = support_point_count();
+    if (active > ode_support_tape_limit_) {
+      throw std::runtime_error(
+        "The ODE weighted ETA support exceeds the native retained-tape limit; "
+        "increase LibeRation.ode_weighted_tape_limit or use the fallback path.");
+    }
+    // Reserve every active slot first. Otherwise shifting support between
+    // subjects can retain the sum of their individual historical maxima.
+    // Trim only private, inactive tapes, before any growth and between
+    // synchronous worker dispatches. Borrowed R tapes remain protected.
+    std::size_t spare = static_cast<std::size_t>(ode_support_tape_limit_ - active);
+    for (std::size_t subject = 0; subject < ode_support_tapes_.size(); ++subject) {
+      auto& slots = ode_support_tapes_[subject];
+      const auto needed = static_cast<std::size_t>(subject_support_count(subject));
+      if (slots.size() <= needed) continue;
+      const std::size_t keep = std::min(spare, slots.size() - needed);
+      slots.resize(needed + keep);
+      spare -= keep;
+    }
+  }
+
   void prepare_native_points(
       const std::vector<double>& theta, const std::vector<double>& sigma,
       const std::vector<double>& omega) {
     // Dynamic input mutation and all R-facing checks stay on the main thread.
     // Workers subsequently own one independent tape and point buffer each.
-    if (use_ode_ && support_point_count() > ode_support_tape_limit_) {
-      throw std::runtime_error(
-        "The ODE weighted ETA support exceeds the native retained-tape limit; "
-        "increase LibeRation.ode_weighted_tape_limit or use the fallback path.");
-    }
+    if (use_ode_) reserve_ode_support_capacity();
     for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
       std::vector<double>& point = points_[subject];
       std::copy(theta.begin(), theta.end(), point.begin());

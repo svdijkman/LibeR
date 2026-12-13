@@ -13,6 +13,27 @@ test_that("Gauss-Hermite grids integrate standard-normal moments", {
   )
 })
 
+test_that("high-order normal rules retain accurate tail weights", {
+  # An n-node rule integrates through degree 2n - 1. Scale each even
+  # moment by its exact double factorial before comparing different orders.
+  for (n in 1:50) {
+    grid <- ad_gauss_hermite(order = n)
+    x <- grid$nodes[, 1L]
+    expect_true(all(grid$weights > 0 & is.finite(grid$log_weights)))
+    tolerance <- if (n >= 24L) 1e-11 else 1e-7
+    term <- grid$weights
+    errors <- abs(sum(term) - 1)
+    for (k in seq_len(n - 1L)) {
+      term <- term * x^2 / (2 * k - 1)
+      errors <- c(errors, abs(sum(term) - 1))
+    }
+    expect_lt(max(errors), tolerance, label = paste("maximum error at order", n))
+    if (n >= 24L) {
+      expect_lt(max(abs(grid$log_weights - rev(grid$log_weights))), 1e-11)
+    }
+  }
+})
+
 test_that("Gauss-Hermite grids guard exponential allocations", {
   expect_error(
     ad_gauss_hermite(order = 7L, dimension = 6L, max_points = 100000L),

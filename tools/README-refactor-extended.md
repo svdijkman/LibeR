@@ -233,6 +233,36 @@ Later focused schema-2 diagnostics are separate evidence, not replacements for
 or retroactive strengthening of the full H1 run. In particular, successful
 diagnostic reruns cannot clear a process failure retained by H1.
 
+## Additional diagnostics
+
+Run these separately from the release matrix, from the repository root.
+Use isolated libraries and a fresh directory for each run. Both scripts
+accept `--help`. Their evidence supplements the 189 cases and cannot change
+either verdict.
+
+```powershell
+Rscript --vanilla tools/diagnostics/outcome-families.R --baseline-library="<baseline-library>" --candidate-library="<candidate-library>" --output="<new-outcome-directory>"
+Rscript --vanilla tools/diagnostics/long-session.R --library="<candidate-library>" --output="<new-session-directory>" --cycles=2 --gc-step=100 --seconds=1500 --memory-mb=8192
+```
+
+The first command checks two small outcome models under both numerical
+policies. It sums all 16 hidden-state paths per subject for the HMM and
+uses a constant-hazard likelihood with right censoring for time-to-event
+data. Both have independent objective, derivative and optimum checks.
+The HMM also checks smoothed probabilities and the most likely path.
+It then compares the canonical results from the two builds. These models
+have no random effects.
+
+The second command alternates optimised ADVAN13 IMP and FOCEI fits in
+one supervised R process. The same seed is restored before every fit.
+Each repeated result must match the first for its estimator, including
+warnings and diagnostics. Use `--gc-step=0` for normal garbage collection.
+The supervisor samples resident memory, stops the child on a time or
+memory overrun and saves its verdict in `supervisor.rds`. See `progress.log`
+for the per-fit measurements after garbage collection. Short-lived peaks
+can escape sampling. Allocator caches can keep pages resident after a fit,
+so RSS alone cannot establish a leak or prove that every tape was released.
+
 ## Release entry point
 
 `tools/ci-check.R` invokes both fast verifier self-tests and the synthetic

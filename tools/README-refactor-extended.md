@@ -53,8 +53,10 @@ stack traces or source line numbers.
 
 - **Preservation** requires matching outputs/status/warnings for every selected
   case and rejects missing, extra, corrupted or unexpected-error evidence.
-- **Qualification** additionally requires the entire 189-case matrix and no
-  known numerical failures, process failures or failed output checks.
+- **Qualification** requires all 189 cases and a candidate with no known
+  numerical failures, process failures or failed output checks. Strict
+  preservation is the default. A reviewed comparison may accept specific
+  error-to-success corrections as described below.
 
 Five explicitly named NONMEM-compatibility restrictions are legitimate negative
 tests. Six explicitly named pre-existing non-finite-gradient cases are separate
@@ -67,6 +69,76 @@ validated.” Report the separate counts of matching successful outputs, expecte
 rejections and known failures. Short-run non-convergence is not silently treated
 as a converged fit; the convergence status is compared but these fixtures are not
 designed as convergence validation.
+
+## Intentional defect corrections
+
+Correcting an error into a successful fit changes the recorded outcome.
+By default the gate rejects that transition.
+For a reviewed correction, comparison accepts an optional
+`--approvals=<approval.json>` document. Capture never creates approvals or
+waives failures. The report still prints `Preservation: FAIL`, while separately
+identifying an approved defect transition and its qualification basis.
+
+An approval may cover only individually named **known-failure → success** or
+**process-failure → success** transitions. It cannot approve a compatibility
+restriction disappearing, unexpected errors, changed successful results,
+unresolved errors/crashes, input-integrity failures, or wildcard case patterns.
+Every unaffected case must remain bit-identical. A partial matrix still cannot
+qualify. The installed R or native code artifacts must differ between builds. A
+retry of the same failing build cannot authorize its own success.
+
+Replace the placeholders below with reviewed values before using this format.
+
+```json
+{
+  "schema": 1,
+  "approval_id": "ISSUE-identifier-reviewed-fix",
+  "approved_by": "Named reviewer or recorded review authority",
+  "approved_at": "2026-12-11T00:00:00Z",
+  "rationale": "Why this precise behavioral change corrects the documented defect",
+  "manifest_sha256": "SHA256 of the exact fixture manifest",
+  "baseline_build_sha256": "SHA256 of baseline capture provenance",
+  "candidate_build_sha256": "SHA256 of candidate capture provenance",
+  "transitions": [
+    {
+      "case": "One exact case name",
+      "from": "known-failure",
+      "to": "success",
+      "baseline_record_sha256": "Baseline record sha256 field",
+      "candidate_record_sha256": "Candidate record sha256 field",
+      "issue_id": "Documented defect identifier",
+      "rationale": "Why this specific result change is intended",
+      "evidence": [
+        {"kind": "source-change", "path": "reviewed-source-change.patch", "sha256": "File SHA256"},
+        {"kind": "regression-result", "path": "bounded-regression-test.log", "sha256": "File SHA256"},
+        {"kind": "historical-failure", "path": "preserved-failed-capture.rds", "sha256": "File SHA256"}
+      ]
+    }
+  ]
+}
+```
+
+Calculate manifest/provenance hashes with `.liber_extended_hash()` from the
+captured objects, record hashes from their existing `sha256` fields, and evidence
+file hashes with `.liber_extended_file_hash()`. At least one source-change file
+and one separate regression-result file are required; historical-failure
+references are optional additional evidence. Evidence paths resolve relative to
+`--root` unless absolute. Missing/empty/changed evidence and mismatched document,
+build or record identities are rejected. The approval document and its evidence
+are fingerprinted again before the comparison report is published.
+
+Freeze the harness, capture both builds and inspect the unapproved comparison.
+Review the precise source correction and independent regression results before
+writing the approval. Compare again with `--check=qualification --approvals=...`
+and a fresh report path. Never reuse the path of a capture, its recovery copy,
+an approval document or a supporting file as a report destination.
+Keep every previous failed capture/log and identify the
+fix separating the builds. A later successful run does not erase an earlier
+crash, and this tool cannot discover undisclosed attempts or prove that an
+evidence document's scientific argument is sound. Approval records provide
+review provenance, not cryptographic proof of a person's identity or clinical
+validation. Changed successful numerical results require separate review and
+are deliberately outside this mechanism.
 
 ## Commands
 
@@ -91,9 +163,14 @@ permits a focused developer capture, visibly marked as partial; a partial
 capture cannot pass full qualification. The default per-case timeout is 300
 seconds, adjustable with `--timeout=...` (1–3600).
 
-Both compare modes print both verdicts. Exit codes: 0 means the requested check
+Both compare modes print the strict-preservation and qualification verdicts,
+plus the explicit-transition comparison status when relevant. Exit codes: 0 means the requested check
 passed; 1 means invalid evidence, a preservation failure or capture process/error
 failure; 2 means preservation passed but strict qualification remains blocked.
+With an explicit valid approval, qualification may exit 0 while strict
+preservation still exits 1. Exit 2 also applies when all differences have been
+explicitly approved but qualification remains blocked, for example by a partial
+matrix or another retained known failure.
 Capture exit 0 means the capture finished without unexpected process/errors,
 not that the build is qualified. Complete numerical evidence must be compared.
 
@@ -161,23 +238,46 @@ diagnostic reruns cannot clear a process failure retained by H1.
 `tools/ci-check.R` invokes both fast verifier self-tests and the synthetic
 process-level wrapper tests in `release-qualification-gate-check.R`. The explicit release
 entry point below additionally runs the original 22-fit gate and both full
-189-case captures, sequentially, followed by strict qualification:
+189-case captures in sequence. The following command requests strict qualification.
 
 ```powershell
 Rscript --vanilla tools/release-qualification-check.R --baseline-library="<baseline-library>" --candidate-library="<candidate-library>" --baseline-revision="<baseline-build-label>" --candidate-revision="<candidate-build-label>" --evidence="<fresh-evidence-directory>"
 ```
 
+For previously reviewed corrections add `--approvals="<approval.json>"` to
+that command. Use the same two library paths, installed artifacts, revision
+labels, execution environment and fixture files as the review. Supply a new
+evidence directory. The wrapper checks the document against the fixture and
+both builds before fitting and rechecks its SHA-256 around each step. Only
+the final comparison receives the approval. The original 22 fits and all
+capture exit codes still count. In particular, a fresh baseline crash blocks
+the wrapper even if a historical process failure was reviewed separately.
+
+The strict run writes `extended-comparison.rds`. A reviewed run writes
+`extended-reviewed.rds`, preserves the strict verdict in `preservation_pass`
+and saves the approval source and hashes. Before reporting success the wrapper
+reads both captures and recomputes the reviewed comparison. The per-case
+`approved_transition` flags identify the entire scope of the decision.
+Run with `--plan=true` to confirm which arguments reach each step.
+
+After review, retain the qualified candidate capture and its installed build
+as the reference for the next change. Keep the old baseline, failed runs,
+approval, comparison and their exact harness together. Future runs against
+the corrected reference start in strict mode without the previous approval.
+When the harness changes, recapture the reference and the candidate under
+the same new fixture. Never carry an approval across a manifest change.
+
 It installs nothing, requires a new/empty evidence directory and records the
 installed artifact hashes, exact step arguments, exit statuses and each step's
-log. Add `--plan=true` to inspect its commands without creating artifacts.
+log.
 The two libraries must be distinct. Fixture and installed artifact hashes are
 rechecked before and after each step. Whole-step time limits also cover the
 original in-process gate: verifier checks get at most 60 seconds, the original
 fit gate 300 seconds, comparison 120 seconds, and each full extended capture
 3600 seconds by default. `--step-timeout=...` changes the overall step ceiling
 (1–21600 seconds); `--timeout=...` remains the extended per-case limit.
-It does not silently retry failed cases. Exit 2 means preservation passed but
-known numerical failures still block qualification; other failures exit 1.
+It does not silently retry failed cases. Exit 2 means the requested comparison
+passed but the candidate is still unqualified. Other failures exit 1.
 An input change or step timeout stops further steps. Retain the failed evidence
 and check for surviving processes before starting a new qualification run.
 An ordinary CI pass is not a substitute for this release numerical check.

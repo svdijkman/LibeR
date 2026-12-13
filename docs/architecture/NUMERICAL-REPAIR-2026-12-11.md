@@ -24,6 +24,10 @@ separate GC stress test also matched its output tree, including all 286
 numeric fields.
 
 **Strict preservation failed and release qualification remains blocked.**
+This was the original H1 verdict. The [subsequent review and corrected
+reference](NUMERICAL-REFERENCE-2026-12-13.md) retain it and record a separate
+schema 2 qualification with the six accepted corrections.
+
 The comparison against `4d2173d` exited 1 solely because the six historical
 FOCEI errors became successes. No baseline was replaced and no approval
 was supplied. See `comparison.log` and `inspect-results.log` in the final

@@ -1,0 +1,2230 @@
+{
+  "empty-light": {
+    "render": {
+      "type": "div",
+      "props": {
+        "className": "ad-shell ad-light",
+        "children": [
+          {
+            "type": "header",
+            "props": {
+              "className": "ad-header",
+              "children": [
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-brand",
+                    "children": [
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-logo-fallback",
+                          "children": "AD"
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "LibeRtAD"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Automatic differentiation benchmark laboratory"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-header-right",
+                    "children": [
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-nav-toggle",
+                          "aria-label": "Open benchmark navigation",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "☰"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-config-toggle",
+                          "aria-label": "Open benchmark settings",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "⚙"
+                        }
+                      },
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-engine-badge",
+                          "children": "C++17 / CppAD"
+                        }
+                      },
+                      {
+                        "type": "label",
+                        "props": {
+                          "className": "ad-theme-switch",
+                          "title": "Switch colour theme",
+                          "children": [
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Light"
+                              }
+                            },
+                            {
+                              "type": "input",
+                              "props": {
+                                "type": "checkbox",
+                                "checked": false,
+                                "onChange": "[function]"
+                              }
+                            },
+                            {
+                              "type": "i",
+                              "props": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-message ad-message-info",
+              "children": [
+                {
+                  "type": "i",
+                  "props": {}
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Benchmark laboratory ready"
+                  }
+                },
+                null
+              ]
+            }
+          },
+          null,
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-layout",
+              "children": [
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-sidebar",
+                    "children": [
+                      {
+                        "type": "strong",
+                        "props": {
+                          "className": "ad-kicker",
+                          "children": "Benchmark suite"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "active",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "AD microbenchmarks"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Tape recording and derivatives"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "Ecosystem benchmark"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "LibeRation versus NONMEM"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-engine-card",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Engine"
+                              }
+                            },
+                            {
+                              "type": "dl",
+                              "props": {
+                                "children": [
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Backend"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "CppAD"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Tape"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "Unavailable"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "C++"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "17"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "main",
+                  "props": {
+                    "className": "ad-main",
+                    "children": [
+                      {
+                        "type": "nav",
+                        "props": {
+                          "className": "ad-tabs",
+                          "children": [
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "summary",
+                                "disabled": false,
+                                "className": "active",
+                                "onClick": "[function]",
+                                "children": "summary"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "accuracy",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "accuracy"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "runtime log",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "runtime log"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-canvas",
+                          "children": {
+                            "type": "div",
+                            "props": {
+                              "className": "ad-empty",
+                              "children": [
+                                {
+                                  "type": "span",
+                                  "props": {
+                                    "children": "d/dx"
+                                  }
+                                },
+                                {
+                                  "type": "strong",
+                                  "props": {
+                                    "children": "Persistent-tape benchmark"
+                                  }
+                                },
+                                {
+                                  "type": "p",
+                                  "props": {
+                                    "children": "Measure recording separately from repeated values and exact derivatives."
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-config",
+                    "children": [
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-config-head",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "AD benchmark setup"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Runs in this R session"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-field",
+                                "children": [
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Workload"
+                                    }
+                                  },
+                                  {
+                                    "type": "select",
+                                    "props": {
+                                      "value": "rosenbrock",
+                                      "onChange": "[function]",
+                                      "children": []
+                                    }
+                                  },
+                                  null
+                                ]
+                              }
+                            },
+                            {
+                              "type": "div",
+                              "props": {
+                                "className": "ad-form-pair",
+                                "children": [
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Requested calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 1,
+                                            "value": "1000",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Warm-up calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 0,
+                                            "value": "50",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Optimise the CppAD tape"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Include finite-difference comparator"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "type": "button",
+                                "className": "ad-button ad-primary ad-wide",
+                                "disabled": false,
+                                "onClick": "[function]",
+                                "children": "Run AD benchmark"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-caution",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Interpretation"
+                              }
+                            },
+                            {
+                              "type": "p",
+                              "props": {
+                                "children": "Tiny expressions emphasize call overhead. Use trends and regression changes, not a single timing as a universal speed claim."
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "footer",
+            "props": {
+              "className": "ad-footer",
+              "children": [
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "LibeRtAD v0.7.0"
+                  }
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Persistent R pointers / C++ execution / reproducible outputs"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "handlers": [
+      "libertad-workbench-patch"
+    ],
+    "inputs": [],
+    "listenersAfterUnmount": []
+  },
+  "empty-dark": {
+    "render": {
+      "type": "div",
+      "props": {
+        "className": "ad-shell ad-dark",
+        "children": [
+          {
+            "type": "header",
+            "props": {
+              "className": "ad-header",
+              "children": [
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-brand",
+                    "children": [
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-logo-fallback",
+                          "children": "AD"
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "LibeRtAD"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Automatic differentiation benchmark laboratory"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-header-right",
+                    "children": [
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-nav-toggle",
+                          "aria-label": "Open benchmark navigation",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "☰"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-config-toggle",
+                          "aria-label": "Open benchmark settings",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "⚙"
+                        }
+                      },
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-engine-badge",
+                          "children": "C++17 / CppAD"
+                        }
+                      },
+                      {
+                        "type": "label",
+                        "props": {
+                          "className": "ad-theme-switch",
+                          "title": "Switch colour theme",
+                          "children": [
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Dark"
+                              }
+                            },
+                            {
+                              "type": "input",
+                              "props": {
+                                "type": "checkbox",
+                                "checked": true,
+                                "onChange": "[function]"
+                              }
+                            },
+                            {
+                              "type": "i",
+                              "props": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-message ad-message-info",
+              "children": [
+                {
+                  "type": "i",
+                  "props": {}
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Benchmark laboratory ready"
+                  }
+                },
+                null
+              ]
+            }
+          },
+          null,
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-layout",
+              "children": [
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-sidebar",
+                    "children": [
+                      {
+                        "type": "strong",
+                        "props": {
+                          "className": "ad-kicker",
+                          "children": "Benchmark suite"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "active",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "AD microbenchmarks"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Tape recording and derivatives"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "Ecosystem benchmark"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "LibeRation versus NONMEM"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-engine-card",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Engine"
+                              }
+                            },
+                            {
+                              "type": "dl",
+                              "props": {
+                                "children": [
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Backend"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "CppAD"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Tape"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "Unavailable"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "C++"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "17"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "main",
+                  "props": {
+                    "className": "ad-main",
+                    "children": [
+                      {
+                        "type": "nav",
+                        "props": {
+                          "className": "ad-tabs",
+                          "children": [
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "summary",
+                                "disabled": false,
+                                "className": "active",
+                                "onClick": "[function]",
+                                "children": "summary"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "accuracy",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "accuracy"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "runtime log",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "runtime log"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-canvas",
+                          "children": {
+                            "type": "div",
+                            "props": {
+                              "className": "ad-empty",
+                              "children": [
+                                {
+                                  "type": "span",
+                                  "props": {
+                                    "children": "d/dx"
+                                  }
+                                },
+                                {
+                                  "type": "strong",
+                                  "props": {
+                                    "children": "Persistent-tape benchmark"
+                                  }
+                                },
+                                {
+                                  "type": "p",
+                                  "props": {
+                                    "children": "Measure recording separately from repeated values and exact derivatives."
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-config",
+                    "children": [
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-config-head",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "AD benchmark setup"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Runs in this R session"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-field",
+                                "children": [
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Workload"
+                                    }
+                                  },
+                                  {
+                                    "type": "select",
+                                    "props": {
+                                      "value": "rosenbrock",
+                                      "onChange": "[function]",
+                                      "children": []
+                                    }
+                                  },
+                                  null
+                                ]
+                              }
+                            },
+                            {
+                              "type": "div",
+                              "props": {
+                                "className": "ad-form-pair",
+                                "children": [
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Requested calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 1,
+                                            "value": "1000",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Warm-up calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 0,
+                                            "value": "50",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Optimise the CppAD tape"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Include finite-difference comparator"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "type": "button",
+                                "className": "ad-button ad-primary ad-wide",
+                                "disabled": false,
+                                "onClick": "[function]",
+                                "children": "Run AD benchmark"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-caution",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Interpretation"
+                              }
+                            },
+                            {
+                              "type": "p",
+                              "props": {
+                                "children": "Tiny expressions emphasize call overhead. Use trends and regression changes, not a single timing as a universal speed claim."
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "footer",
+            "props": {
+              "className": "ad-footer",
+              "children": [
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "LibeRtAD v0.7.0"
+                  }
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Persistent R pointers / C++ execution / reproducible outputs"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "handlers": [
+      "libertad-workbench-patch"
+    ],
+    "inputs": [],
+    "listenersAfterUnmount": []
+  },
+  "tab-accuracy": {
+    "render": {
+      "type": "div",
+      "props": {
+        "className": "ad-shell ad-light",
+        "children": [
+          {
+            "type": "header",
+            "props": {
+              "className": "ad-header",
+              "children": [
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-brand",
+                    "children": [
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-logo-fallback",
+                          "children": "AD"
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "LibeRtAD"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Automatic differentiation benchmark laboratory"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-header-right",
+                    "children": [
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-nav-toggle",
+                          "aria-label": "Open benchmark navigation",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "☰"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-config-toggle",
+                          "aria-label": "Open benchmark settings",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "⚙"
+                        }
+                      },
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-engine-badge",
+                          "children": "C++17 / CppAD"
+                        }
+                      },
+                      {
+                        "type": "label",
+                        "props": {
+                          "className": "ad-theme-switch",
+                          "title": "Switch colour theme",
+                          "children": [
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Light"
+                              }
+                            },
+                            {
+                              "type": "input",
+                              "props": {
+                                "type": "checkbox",
+                                "checked": false,
+                                "onChange": "[function]"
+                              }
+                            },
+                            {
+                              "type": "i",
+                              "props": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-message ad-message-info",
+              "children": [
+                {
+                  "type": "i",
+                  "props": {}
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Benchmark laboratory ready"
+                  }
+                },
+                null
+              ]
+            }
+          },
+          null,
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-layout",
+              "children": [
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-sidebar",
+                    "children": [
+                      {
+                        "type": "strong",
+                        "props": {
+                          "className": "ad-kicker",
+                          "children": "Benchmark suite"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "active",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "AD microbenchmarks"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Tape recording and derivatives"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "Ecosystem benchmark"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "LibeRation versus NONMEM"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-engine-card",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Engine"
+                              }
+                            },
+                            {
+                              "type": "dl",
+                              "props": {
+                                "children": [
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Backend"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "CppAD"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Tape"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "Unavailable"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "C++"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "17"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "main",
+                  "props": {
+                    "className": "ad-main",
+                    "children": [
+                      {
+                        "type": "nav",
+                        "props": {
+                          "className": "ad-tabs",
+                          "children": [
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "summary",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "summary"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "accuracy",
+                                "disabled": false,
+                                "className": "active",
+                                "onClick": "[function]",
+                                "children": "accuracy"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "runtime log",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "runtime log"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-canvas",
+                          "children": {
+                            "type": "div",
+                            "props": {
+                              "className": "ad-empty",
+                              "children": [
+                                {
+                                  "type": "span",
+                                  "props": {
+                                    "children": "{ }"
+                                  }
+                                },
+                                {
+                                  "type": "strong",
+                                  "props": {
+                                    "children": "No accuracy checks"
+                                  }
+                                },
+                                {
+                                  "type": "p",
+                                  "props": {
+                                    "children": "Run a native benchmark to compare CppAD results with independent R references."
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-config",
+                    "children": [
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-config-head",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "AD benchmark setup"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Runs in this R session"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-field",
+                                "children": [
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Workload"
+                                    }
+                                  },
+                                  {
+                                    "type": "select",
+                                    "props": {
+                                      "value": "rosenbrock",
+                                      "onChange": "[function]",
+                                      "children": []
+                                    }
+                                  },
+                                  null
+                                ]
+                              }
+                            },
+                            {
+                              "type": "div",
+                              "props": {
+                                "className": "ad-form-pair",
+                                "children": [
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Requested calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 1,
+                                            "value": "1000",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Warm-up calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 0,
+                                            "value": "50",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Optimise the CppAD tape"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Include finite-difference comparator"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "type": "button",
+                                "className": "ad-button ad-primary ad-wide",
+                                "disabled": false,
+                                "onClick": "[function]",
+                                "children": "Run AD benchmark"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-caution",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Interpretation"
+                              }
+                            },
+                            {
+                              "type": "p",
+                              "props": {
+                                "children": "Tiny expressions emphasize call overhead. Use trends and regression changes, not a single timing as a universal speed claim."
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "footer",
+            "props": {
+              "className": "ad-footer",
+              "children": [
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "LibeRtAD v0.7.0"
+                  }
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Persistent R pointers / C++ execution / reproducible outputs"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "handlers": [
+      "libertad-workbench-patch"
+    ],
+    "inputs": [],
+    "listenersAfterUnmount": []
+  },
+  "tab-log": {
+    "render": {
+      "type": "div",
+      "props": {
+        "className": "ad-shell ad-light",
+        "children": [
+          {
+            "type": "header",
+            "props": {
+              "className": "ad-header",
+              "children": [
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-brand",
+                    "children": [
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-logo-fallback",
+                          "children": "AD"
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "LibeRtAD"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Automatic differentiation benchmark laboratory"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "div",
+                  "props": {
+                    "className": "ad-header-right",
+                    "children": [
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-nav-toggle",
+                          "aria-label": "Open benchmark navigation",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "☰"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "type": "button",
+                          "className": "ad-drawer-toggle ad-config-toggle",
+                          "aria-label": "Open benchmark settings",
+                          "aria-expanded": false,
+                          "onClick": "[function]",
+                          "children": "⚙"
+                        }
+                      },
+                      {
+                        "type": "span",
+                        "props": {
+                          "className": "ad-engine-badge",
+                          "children": "C++17 / CppAD"
+                        }
+                      },
+                      {
+                        "type": "label",
+                        "props": {
+                          "className": "ad-theme-switch",
+                          "title": "Switch colour theme",
+                          "children": [
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Light"
+                              }
+                            },
+                            {
+                              "type": "input",
+                              "props": {
+                                "type": "checkbox",
+                                "checked": false,
+                                "onChange": "[function]"
+                              }
+                            },
+                            {
+                              "type": "i",
+                              "props": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-message ad-message-info",
+              "children": [
+                {
+                  "type": "i",
+                  "props": {}
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Benchmark laboratory ready"
+                  }
+                },
+                null
+              ]
+            }
+          },
+          null,
+          {
+            "type": "div",
+            "props": {
+              "className": "ad-layout",
+              "children": [
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-sidebar",
+                    "children": [
+                      {
+                        "type": "strong",
+                        "props": {
+                          "className": "ad-kicker",
+                          "children": "Benchmark suite"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "active",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "AD microbenchmarks"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Tape recording and derivatives"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "props": {
+                          "className": "",
+                          "onClick": "[function]",
+                          "children": [
+                            {
+                              "type": "b",
+                              "props": {
+                                "children": "Ecosystem benchmark"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "LibeRation versus NONMEM"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-engine-card",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Engine"
+                              }
+                            },
+                            {
+                              "type": "dl",
+                              "props": {
+                                "children": [
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Backend"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "CppAD"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "Tape"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "Unavailable"
+                                    }
+                                  },
+                                  {
+                                    "type": "dt",
+                                    "props": {
+                                      "children": "C++"
+                                    }
+                                  },
+                                  {
+                                    "type": "dd",
+                                    "props": {
+                                      "children": "17"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "main",
+                  "props": {
+                    "className": "ad-main",
+                    "children": [
+                      {
+                        "type": "nav",
+                        "props": {
+                          "className": "ad-tabs",
+                          "children": [
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "summary",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "summary"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "accuracy",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "accuracy"
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "key": "runtime log",
+                                "disabled": false,
+                                "className": "",
+                                "onClick": "[function]",
+                                "children": "runtime log"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-canvas",
+                          "children": {
+                            "type": "div",
+                            "props": {
+                              "className": "ad-empty",
+                              "children": [
+                                {
+                                  "type": "span",
+                                  "props": {
+                                    "children": "d/dx"
+                                  }
+                                },
+                                {
+                                  "type": "strong",
+                                  "props": {
+                                    "children": "Persistent-tape benchmark"
+                                  }
+                                },
+                                {
+                                  "type": "p",
+                                  "props": {
+                                    "children": "Measure recording separately from repeated values and exact derivatives."
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "aside",
+                  "props": {
+                    "className": "ad-config",
+                    "children": [
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-config-head",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "AD benchmark setup"
+                              }
+                            },
+                            {
+                              "type": "span",
+                              "props": {
+                                "children": "Runs in this R session"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "children": [
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-field",
+                                "children": [
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Workload"
+                                    }
+                                  },
+                                  {
+                                    "type": "select",
+                                    "props": {
+                                      "value": "rosenbrock",
+                                      "onChange": "[function]",
+                                      "children": []
+                                    }
+                                  },
+                                  null
+                                ]
+                              }
+                            },
+                            {
+                              "type": "div",
+                              "props": {
+                                "className": "ad-form-pair",
+                                "children": [
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Requested calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 1,
+                                            "value": "1000",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "label",
+                                    "props": {
+                                      "className": "ad-field",
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "props": {
+                                            "children": "Warm-up calls"
+                                          }
+                                        },
+                                        {
+                                          "type": "input",
+                                          "props": {
+                                            "type": "number",
+                                            "min": 0,
+                                            "value": "50",
+                                            "onChange": "[function]"
+                                          }
+                                        },
+                                        null
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Optimise the CppAD tape"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "label",
+                              "props": {
+                                "className": "ad-check",
+                                "children": [
+                                  {
+                                    "type": "input",
+                                    "props": {
+                                      "type": "checkbox",
+                                      "checked": true,
+                                      "onChange": "[function]"
+                                    }
+                                  },
+                                  {
+                                    "type": "i",
+                                    "props": {}
+                                  },
+                                  {
+                                    "type": "span",
+                                    "props": {
+                                      "children": "Include finite-difference comparator"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "props": {
+                                "type": "button",
+                                "className": "ad-button ad-primary ad-wide",
+                                "disabled": false,
+                                "onClick": "[function]",
+                                "children": "Run AD benchmark"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "type": "div",
+                        "props": {
+                          "className": "ad-caution",
+                          "children": [
+                            {
+                              "type": "strong",
+                              "props": {
+                                "children": "Interpretation"
+                              }
+                            },
+                            {
+                              "type": "p",
+                              "props": {
+                                "children": "Tiny expressions emphasize call overhead. Use trends and regression changes, not a single timing as a universal speed claim."
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "footer",
+            "props": {
+              "className": "ad-footer",
+              "children": [
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "LibeRtAD v0.7.0"
+                  }
+                },
+                {
+                  "type": "span",
+                  "props": {
+                    "children": "Persistent R pointers / C++ execution / reproducible outputs"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "handlers": [
+      "libertad-workbench-patch"
+    ],
+    "inputs": [],
+    "listenersAfterUnmount": []
+  }
+}

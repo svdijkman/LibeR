@@ -1,8 +1,5 @@
 test_that("benchmark GUI retains shared theme and responsive controls", {
-  script <- paste(readLines(
-    system.file("htmlwidgets", "libertadWorkbench.js", package = "LibeRtAD"),
-    warn = FALSE
-  ), collapse = "\n")
+  script <- paste(.workbench_source_lines("LibeRtAD"), collapse = "\n")
   css <- paste(readLines(
     system.file("htmlwidgets", "libertadWorkbench.css", package = "LibeRtAD"),
     warn = FALSE

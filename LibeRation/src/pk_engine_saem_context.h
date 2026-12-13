@@ -7,7 +7,8 @@ class SaemFixedEtaCollection {
   SaemFixedEtaCollection(
       const Rcpp::List& tape_pointers, const Rcpp::NumericMatrix& eta,
       int n_theta, int n_sigma, int n_omega)
-      : n_theta_(n_theta), n_eta_(eta.ncol()), n_sigma_(n_sigma),
+      : subject_lease_(tape_pointers),
+        n_theta_(n_theta), n_eta_(eta.ncol()), n_sigma_(n_sigma),
         n_omega_(n_omega) {
     if (tape_pointers.size() != eta.nrow() || tape_pointers.size() < 1 ||
         n_theta < 0 || n_sigma < 0 || n_omega < 0 || eta.ncol() < 0) {
@@ -19,7 +20,7 @@ class SaemFixedEtaCollection {
     tapes_.reserve(static_cast<std::size_t>(tape_pointers.size()));
     points_.resize(static_cast<std::size_t>(tape_pointers.size()));
     for (int subject = 0; subject < tape_pointers.size(); ++subject) {
-      Rcpp::XPtr<ObjectiveTape> tape(tape_pointers[subject]);
+      Rcpp::XPtr<ObjectiveTape> tape(subject_lease_.tapes()[subject]);
       if (tape->domain_names.size() != domain_) {
         throw std::invalid_argument(
           "A persistent SAEM objective tape has an inconsistent domain.");
@@ -129,6 +130,7 @@ class SaemFixedEtaCollection {
   }
 
  private:
+  RSubjectExecutionLease subject_lease_;
   int n_theta_ = 0;
   int n_eta_ = 0;
   int n_sigma_ = 0;

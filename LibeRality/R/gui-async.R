@@ -1,25 +1,7 @@
+# Legacy callr handler-name facade; current consumers are test-gui-async.R and
+# test-gui-argument-forwarding.R. Retire after old GUI sessions/tasks are drained
+# at the next compatibility-breaking release and those tests use the execute
+# service. See docs/architecture/COMPATIBILITY-FACADES.md in the ecosystem repo.
 .lity_gui_background_task <- function(operation, arguments) {
-  operation <- match.arg(
-    operation, c("evaluate", "optimise", "simulate", "report")
-  )
-  if (!is.list(arguments)) {
-    .lity_stop("Background GUI task arguments must be a list.")
-  }
-  switch(
-    operation,
-    evaluate = lity_evaluate(arguments$design, arguments$criterion),
-    optimise = lity_optimise(
-      arguments$design, arguments$criterion,
-      method = arguments$method,
-      control = arguments$control
-    ),
-    simulate = lity_simulate_trials(
-      arguments$design,
-      n = arguments$n,
-      fit = arguments$fit,
-      method = arguments$method,
-      retain_data = FALSE
-    ),
-    report = lity_report(arguments$source, arguments$path)
-  )
+  .lity_execute_operation(operation, arguments)
 }

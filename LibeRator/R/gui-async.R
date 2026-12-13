@@ -1,36 +1,8 @@
+# Legacy callr handler-name facade; current consumers are test-gui-async.R and
+# test-gui-argument-forwarding.R (including a real callr bootstrap by name).
+# Retire after old GUI sessions/tasks are drained at the next compatibility-
+# breaking release and the bootstrap/test callers use the execute service.
+# See docs/architecture/COMPATIBILITY-FACADES.md in the ecosystem repository.
 .lator_gui_background_task <- function(operation, arguments) {
-  operation <- match.arg(operation, c("assess", "optimise", "predict"))
-  if (!is.list(arguments)) {
-    .lator_stop("Background GUI task arguments must be a list.")
-  }
-  switch(
-    operation,
-    assess = lator_assess(
-      arguments$patient,
-      arguments$model,
-      arguments$endpoint,
-      mode = arguments$mode,
-      process_scale = arguments$process_scale,
-      profile_observation_scope =
-        arguments$profile_observation_scope %||% "automatic",
-      profile_observation_count =
-        arguments$profile_observation_count %||% 2L,
-      profile_observation_since =
-        arguments$profile_observation_since %||% NA_real_,
-      workspace = NULL
-    ),
-    optimise = lator_regimen_optimise(
-      arguments$assessment,
-      arguments$patient,
-      arguments$candidates,
-      nsim = arguments$nsim,
-      grid_step = arguments$grid_step
-    ),
-    predict = stats::setNames(lapply(
-      as.character(arguments$candidate_id),
-      function(candidate_id) {
-        lator_regimen_predict(arguments$regimen, candidate_id)
-      }
-    ), as.character(arguments$candidate_id))
-  )
+  .lator_execute_operation(operation, arguments)
 }

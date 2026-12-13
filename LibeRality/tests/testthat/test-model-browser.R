@@ -86,9 +86,7 @@ test_that("LibeRation model versions can be imported without loading a catalogue
 
 test_that("workbench exposes the model browser and dedicated Model tab", {
   source <- paste(
-    readLines(system.file(
-      "htmlwidgets", "liberalityWorkbench.js", package = "LibeRality"
-    ), warn = FALSE),
+    .workbench_source_lines("LibeRality"),
     collapse = "\n"
   )
   expect_match(source, "Choose structural model", fixed = TRUE)
@@ -127,7 +125,7 @@ test_that("model editor delegates rebuilding and validation to LibeRation", {
   theta[[2L]]$value <- 5
   theta[[2L]]$lower <- 0.2
 
-  changed <- LibeRality:::.lity_gui_update_model(design, list(
+  changed <- LibeRality:::.lity_design_update_model(design, list(
     name = "Edited oral PK",
     pk = detail$editor$pk,
     pred = detail$editor$pred,

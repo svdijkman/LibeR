@@ -18,10 +18,7 @@ test_that("react workbench serializes model and data without live pointers", {
 })
 
 test_that("legacy workbench layout and workflow controls are present", {
-  source <- paste(readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  ), collapse = "\n")
+  source <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   style <- paste(readLines(
     system.file("htmlwidgets", "liberWorkbench.css", package = "LibeRation"),
     warn = FALSE
@@ -143,7 +140,8 @@ test_that("legacy workbench layout and workflow controls are present", {
   server_source <- paste(deparse(body(liber_gui)), collapse = "\n")
   expect_match(server_source, 'q\\$logs\\(selected,\\s+stream = "stdout"', perl = TRUE)
   expect_match(server_source, 'q\\$logs\\(id,\\s+stream = "stdout"', perl = TRUE)
-  expect_match(server_source, 'event$confirmation', fixed = TRUE)
+  selection_source <- paste(deparse(body(LibeRation:::.liber_selection_service)), collapse = "\n")
+  expect_match(selection_source, 'event$confirmation', fixed = TRUE)
   estimator_source <- paste(deparse(body(LibeRation:::.liber_estimation_arguments)), collapse = "\n")
   expect_match(estimator_source, 'event$gqGrid', fixed = TRUE)
   expect_match(estimator_source, 'event$gqLevel', fixed = TRUE)
@@ -447,10 +445,7 @@ test_that("GUI detects user likelihood edits and exposes compatible methods", {
   expect_identical(payload$likelihood_type, "likelihood")
   expect_identical(draft$likelihood_output, "LOGLIK")
 
-  source <- paste(readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  ), collapse = "\n")
+  source <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   expect_match(source, "User-defined likelihood detected", fixed = TRUE)
   expect_match(source, 'estimationMethod[1]("LAPLACE")', fixed = TRUE)
 })
@@ -479,10 +474,7 @@ test_that("GUI exposes first-class outcomes, templates, and predictive checks", 
   expect_true(diagnostics$available$vpc_count)
   expect_equal(diagnostics$vpc_count$kind, "vpc_count")
 
-  source <- paste(readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  ), collapse = "\n")
+  source <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   expect_match(source, "First-class outcomes", fixed = TRUE)
   expect_match(source, "Nonlinear elimination", fixed = TRUE)
   expect_match(source, "Count VPC", fixed = TRUE)
@@ -869,7 +861,8 @@ test_that("workbench exposes the privacy-preserving support workflow", {
   javascript_path <- system.file(
     "htmlwidgets", "liberWorkbench.js", package = "LibeRation"
   )
-  javascript <- paste(readLines(javascript_path, warn = FALSE), collapse = "\n")
+  expect_true(file.exists(javascript_path))
+  javascript <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   expect_match(javascript, 'emit(props,"support_bundle")', fixed = TRUE)
   expect_match(javascript, "Redacted support bundle created", fixed = TRUE)
   expect_match(javascript, "no dataset values", fixed = TRUE)

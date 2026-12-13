@@ -4,32 +4,6 @@
   paste(readLines(file, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 }
 
-.ls_admin_jobs <- function(root, users = ls_user_list(root), executor = NULL) {
-  if (!nrow(users)) return(.ls_empty_jobs())
-  records <- lapply(seq_len(nrow(users)), function(index) {
-    limits <- as.list(users[index, c(
-      "max_concurrent_jobs", "max_queued_jobs", "max_payload_mb", "max_result_mb",
-      "max_storage_mb", "max_runtime_seconds", "max_cpu_seconds", "max_memory_mb"
-    ), drop = FALSE])
-    LibeRQueue$new(
-      root, users$username[[index]], max_workers = 1L, limits = limits,
-      executor = executor
-    )$list()
-  })
-  records <- Filter(nrow, records)
-  if (!length(records)) return(.ls_empty_jobs())
-  do.call(rbind, records)
-}
-
-.ls_admin_limit_names <- c(
-  "max_concurrent_jobs", "max_queued_jobs", "max_payload_mb", "max_result_mb",
-  "max_storage_mb", "max_runtime_seconds", "max_cpu_seconds", "max_memory_mb"
-)
-
-.ls_admin_user_limits <- function(row) {
-  as.list(row[1L, .ls_admin_limit_names, drop = FALSE])
-}
-
 .ls_admin_pick_js <- function(input_id, value) {
   encoded <- jsonlite::toJSON(as.character(value), auto_unbox = TRUE)
   sprintf("Shiny.setInputValue('%s', %s, {priority: 'event'});", input_id, encoded)
@@ -249,15 +223,26 @@ ls_admin_gui <- function(root = .ls_default_root(),
       invisible(value)
     }
     last_activity <- shiny::reactiveVal(Sys.time())
-    initial_users <- ls_user_list(root)
     authenticated <- shiny::reactiveVal(FALSE)
+    service <- .ls_admin_service(root, executor,
+      authorized = function() isTRUE(shiny::isolate(authenticated())))
     notice <- shiny::reactiveVal(NULL)
-    users <- shiny::reactiveVal(initial_users)
+    # Do not read or retain registry data in an unauthenticated session. Hidden
+    # controls are not an authorization boundary: clients can forge inputs.
+    users <- shiny::reactiveVal(data.frame())
     jobs <- shiny::reactiveVal(.ls_empty_jobs())
     selected_user <- shiny::reactiveVal("")
     selected_job <- shiny::reactiveVal("")
     logs <- shiny::reactiveVal("Select a job to view its worker log.")
 
+    clear_session_data <- function() {
+      users(data.frame())
+      jobs(.ls_empty_jobs())
+      selected_user("")
+      selected_job("")
+      logs("Select a job to view its worker log.")
+      invisible(NULL)
+    }
     set_notice <- function(message, level = "info") {
       notice(list(message = as.character(message), level = level))
     }
@@ -280,13 +265,13 @@ ls_admin_gui <- function(root = .ls_default_root(),
     }
     refresh_user_data <- function(preferred = NULL) {
       if (is.null(preferred)) preferred <- shiny::isolate(selected_user())
-      next_users <- ls_user_list(root)
+      next_users <- service$users()
       if (!identical(shiny::isolate(users()), next_users)) users(next_users)
       normalize_user_selection(preferred)
     }
     refresh_job_data <- function(preferred = NULL) {
       if (is.null(preferred)) preferred <- shiny::isolate(selected_job())
-      next_jobs <- .ls_admin_jobs(root, shiny::isolate(users()), executor)
+      next_jobs <- service$jobs(shiny::isolate(users()))
       if (!identical(shiny::isolate(jobs()), next_jobs)) jobs(next_jobs)
       normalize_job_selection(preferred)
     }
@@ -302,12 +287,8 @@ ls_admin_gui <- function(root = .ls_default_root(),
       }
       row <- users()[users()$username == key[[1L]], , drop = FALSE]
       if (!nrow(row)) return(invisible(NULL))
-      queue <- LibeRQueue$new(
-        root, key[[1L]], 1L, limits = .ls_admin_user_limits(row)
-      )
       value <- tryCatch(
-        c("--- stdout ---", queue$logs(key[[2L]], stream = "stdout"),
-          "--- stderr ---", queue$logs(key[[2L]], stream = "stderr")),
+        service$logs(key[[1L]], key[[2L]], row),
         error = identity
       )
       if (inherits(value, "error")) {
@@ -318,18 +299,25 @@ ls_admin_gui <- function(root = .ls_default_root(),
       }
       invisible(NULL)
     }
-    perform <- function(operation, success, refresh = FALSE) {
-      result <- tryCatch(force(operation), error = identity)
+    perform <- function(operation, success, refresh = FALSE, after = NULL) {
+      # Follow-up reads can fail independently of a successful mutation. Keep
+      # them inside the error boundary too, rather than ending the Shiny session.
+      result <- tryCatch({
+        value <- force(operation)
+        if (inherits(value, "error")) stop(value)
+        if (isTRUE(refresh)) {
+          refresh_user_data()
+          if (identical(input$admin_section, "Jobs") ||
+              identical(input$admin_section, "Server")) refresh_job_data()
+        }
+        set_notice(success, "success")
+        if (!is.null(after)) after()
+        value
+      }, error = identity)
       if (inherits(result, "error")) {
         set_notice(conditionMessage(result), "error")
         return(invisible(NULL))
       }
-      if (isTRUE(refresh)) {
-        refresh_user_data()
-        if (identical(input$admin_section, "Jobs") ||
-            identical(input$admin_section, "Server")) refresh_job_data()
-      }
-      set_notice(success, "success")
       invisible(result)
     }
     output$gate <- shiny::renderUI(if (authenticated()) admin_ui else login_ui)
@@ -351,6 +339,7 @@ ls_admin_gui <- function(root = .ls_default_root(),
       )
     })
     output$users_list <- shiny::renderUI({
+      shiny::req(authenticated())
       frame <- users()
       query <- tolower(trimws(as.character(input$user_search %||% "")))
       if (nzchar(query) && nrow(frame)) {
@@ -382,10 +371,12 @@ ls_admin_gui <- function(root = .ls_default_root(),
       )
     })
     output$selected_user_label <- shiny::renderUI({
+      shiny::req(authenticated())
       if (!nzchar(selected_user())) return(shiny::span(class = "la-selection-label", "None"))
       shiny::span(class = "la-selection-label", selected_user())
     })
     output$jobs_list <- shiny::renderUI({
+      shiny::req(authenticated())
       frame <- jobs()
       if (!nrow(frame)) return(shiny::div(class = "la-empty", "No execution jobs."))
       shiny::div(
@@ -407,27 +398,14 @@ ls_admin_gui <- function(root = .ls_default_root(),
       )
     })
     output$selected_job_label <- shiny::renderUI({
+      shiny::req(authenticated())
       key <- selected_job_parts()
       shiny::span(class = "la-selection-label", if (length(key)) key[[2L]] else "None")
     })
-    output$job_logs <- shiny::renderText(logs())
+    output$job_logs <- shiny::renderText({ shiny::req(authenticated()); logs() })
     output$runtime <- shiny::renderTable({
-      frame <- users()
-      queue <- jobs()
-      count <- function(status) sum(queue$status == status)
-      data.frame(
-        Setting = c(
-          "LibeRties version", "Execution backend", "Storage root", "Platform", "R version", "Users", "Running jobs",
-          "Failed jobs", "Cancelled jobs", "Completed jobs", "Queued jobs",
-          "Storage used (MB)"
-        ),
-        Value = c(
-          package_version, executor$type, normalizePath(root, winslash = "/"), R.version$platform, R.version.string,
-          nrow(frame), count("running"), count("failed"), count("cancelled"),
-          count("completed"), count("queued"),
-          sprintf("%.2f", .ls_storage_bytes(root, "") / 1024^2)
-        ), stringsAsFactors = FALSE
-      )
+      shiny::req(authenticated())
+      service$runtime(users(), jobs(), package_version)
     }, striped = TRUE, bordered = FALSE)
 
     shiny::observeEvent(input$login, {
@@ -446,11 +424,17 @@ ls_admin_gui <- function(root = .ls_default_root(),
         authenticated(TRUE)
         last_activity(Sys.time())
         shiny::updateTextInput(session, "admin_token", value = "")
-        set_notice("Administrator session authenticated.", "success")
-        session$onFlushed(
-          function() shiny::isolate(normalize_user_selection()),
-          once = TRUE
-        )
+        loaded <- perform({
+          users(service$users())
+          TRUE
+        }, "Administrator session authenticated.")
+        if (isTRUE(loaded)) {
+          # Populate the edit form only once its authenticated UI is flushed.
+          # Job listing remains lazy: it may reconcile/start queued work.
+          session$onFlushed(function() shiny::isolate({
+            if (isTRUE(authenticated())) normalize_user_selection()
+          }), once = TRUE)
+        }
       } else {
         failures <- as.integer(guard$failures %||% 0L) + 1L
         if (failures >= 5L) {
@@ -475,6 +459,7 @@ ls_admin_gui <- function(root = .ls_default_root(),
       if (isTRUE(authenticated()) &&
           as.numeric(difftime(Sys.time(), last_activity(), units = "mins")) >= 30) {
         authenticated(FALSE)
+        clear_session_data()
         set_notice(
           "Administrator session expired after 30 minutes of inactivity.",
           "error"
@@ -483,25 +468,26 @@ ls_admin_gui <- function(root = .ls_default_root(),
     })
     shiny::observeEvent(input$logout, {
       authenticated(FALSE)
+      clear_session_data()
       notice(NULL)
-      logs("Select a job to view its worker log.")
     })
     shiny::observeEvent(input$refresh_users, {
-      refresh_user_data()
-      set_notice("User registry refreshed.", "success")
+      perform(refresh_user_data(), "User registry refreshed.")
     })
     shiny::observeEvent(input$refresh_jobs, {
-      refresh_job_data(); load_selected_logs()
-      set_notice("Job list refreshed.", "success")
+      perform(refresh_job_data(), "Job list refreshed.", after = load_selected_logs)
     })
     shiny::observeEvent(input$admin_user_pick, {
+      if (!isTRUE(authenticated())) return()
       selected_user(as.character(input$admin_user_pick %||% ""))
     })
     shiny::observeEvent(input$admin_job_pick, {
+      if (!isTRUE(authenticated())) return()
       selected_job(as.character(input$admin_job_pick %||% ""))
       load_selected_logs()
     })
     shiny::observeEvent(selected_user(), {
+      if (!isTRUE(authenticated())) return()
       row <- users()[users()$username == selected_user(), , drop = FALSE]
       if (!nrow(row)) return()
       shiny::updateTextInput(session, "edit_first_name", value = row$first_name[[1L]])
@@ -517,8 +503,8 @@ ls_admin_gui <- function(root = .ls_default_root(),
     })
     shiny::observeEvent(input$create_user, {
       created <- perform(
-        ls_user_create(
-          root, input$new_username, .ls_admin_limits_from_input(input, "new_"),
+        service$create(
+          input$new_username, .ls_admin_limits_from_input(input, "new_"),
           input$new_enabled, input$new_first_name, input$new_last_name
         ),
         "User created. Copy the one-time token now.", refresh = TRUE
@@ -529,15 +515,15 @@ ls_admin_gui <- function(root = .ls_default_root(),
       }
     })
     shiny::observeEvent(input$update_user, {
-      perform(ls_user_update(
-        root, selected_user(), input$edit_enabled,
+      perform(service$update(
+        selected_user(), input$edit_enabled,
         .ls_admin_limits_from_input(input, "edit_"),
         input$edit_first_name, input$edit_last_name
       ),
               "User settings saved.", refresh = TRUE)
     })
     shiny::observeEvent(input$rotate_token, {
-      token <- perform(ls_user_rotate_token(root, selected_user()),
+      token <- perform(service$rotate(selected_user()),
                        "Token rotated.", refresh = FALSE)
       if (!is.null(token)) set_notice(paste("New one-time token for", selected_user(), ":", token), "token")
     })
@@ -546,7 +532,7 @@ ls_admin_gui <- function(root = .ls_default_root(),
         set_notice("Confirm storage deletion before deleting the user.", "error")
         return()
       }
-      perform(ls_user_delete(root, selected_user(), remove_jobs = TRUE),
+      perform(service$delete(selected_user(), remove_jobs = TRUE),
               "User and retained storage deleted.", refresh = TRUE)
       shiny::updateCheckboxInput(session, "confirm_delete_user", value = FALSE)
     })
@@ -555,12 +541,11 @@ ls_admin_gui <- function(root = .ls_default_root(),
       if (length(key) != 2L) return()
       row <- users()[users()$username == key[[1L]], , drop = FALSE]
       if (!nrow(row)) return()
-      queue <- LibeRQueue$new(
-        root, key[[1L]], 1L, limits = .ls_admin_user_limits(row),
-        executor = executor
-      )
-      perform(queue$cancel(key[[2L]]), "Job cancellation requested.", refresh = TRUE)
-      refresh_job_data(); load_selected_logs()
+      perform(service$cancel(key[[1L]], key[[2L]], row), "Job cancellation requested.",
+              refresh = TRUE, after = function() {
+                refresh_job_data()
+                load_selected_logs()
+              })
     })
     shiny::observe({
       shiny::invalidateLater(2000, session)

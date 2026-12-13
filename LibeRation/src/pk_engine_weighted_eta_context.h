@@ -2,7 +2,7 @@
 // pk_engine.cpp. It intentionally has no include guard or namespace declaration.
 // Contains the persistent weighted-ETA context shared by ITS, IMP, and SAEM.
 
-class WeightedEtaCollection {
+class WeightedEtaCollection : public WeightedEtaSupport {
  public:
   WeightedEtaCollection(
       SEXP engine_pointer, const Rcpp::List& tape_pointers,
@@ -10,8 +10,9 @@ class WeightedEtaCollection {
       int n_theta, int n_eta, int n_sigma, int n_omega,
       bool use_ode, bool reduced_population_tape, int native_threads,
       int ode_support_tape_limit)
-      : n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
-        n_omega_(n_omega), retained_subject_data_(subject_data),
+      : subject_lease_(engine_pointer, tape_pointers, subject_data),
+        n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
+        n_omega_(n_omega),
         use_ode_(use_ode),
         native_threads_(std::max(1, native_threads)),
         reduced_requested_(reduced_population_tape),
@@ -24,31 +25,24 @@ class WeightedEtaCollection {
     }
     domain_ = static_cast<std::size_t>(
       n_theta_ + n_eta_ + n_sigma_ + n_omega_);
-    Rcpp::XPtr<ModelEngine> engine(engine_pointer);
+    Rcpp::XPtr<ModelEngine> engine(subject_lease_.engine());
     engine_ = engine.get();
-    retained_engine_ = engine_pointer;
-    R_PreserveObject(retained_engine_);
     tapes_.reserve(static_cast<std::size_t>(tape_pointers.size()));
     subject_data_.reserve(static_cast<std::size_t>(subject_data.size()));
     points_.resize(static_cast<std::size_t>(tape_pointers.size()));
-    grids_.resize(static_cast<std::size_t>(tape_pointers.size()));
-    weights_.resize(static_cast<std::size_t>(tape_pointers.size()));
-    mean_eta_ = Matrix::Zero(tape_pointers.size(), n_eta_);
-    second_moment_.assign(
-      static_cast<std::size_t>(tape_pointers.size()),
-      Matrix::Zero(n_eta_, n_eta_));
+    initialize_support(static_cast<std::size_t>(tape_pointers.size()), n_eta_);
     ode_support_tapes_.resize(static_cast<std::size_t>(tape_pointers.size()));
     owned_tapes_.resize(static_cast<std::size_t>(tape_pointers.size()));
     std::unordered_set<ObjectiveTape*> unique_tapes;
     for (int subject = 0; subject < tape_pointers.size(); ++subject) {
-      Rcpp::XPtr<ObjectiveTape> tape(tape_pointers[subject]);
+      Rcpp::XPtr<ObjectiveTape> tape(subject_lease_.tapes()[subject]);
       if (tape->domain_names.size() != domain_) {
         throw std::invalid_argument(
           "A persistent weighted-ETA tape has an inconsistent domain.");
       }
       tapes_.push_back(tape.get());
       unique_tapes.insert(tape.get());
-      const SEXP subject_input = subject_data[subject];
+      const SEXP subject_input = subject_lease_.subjects()[subject];
       subject_data_.push_back(subject_input);
       dynamic_values_.push_back(objective_dynamic_values(
         *tape, subject_input));
@@ -66,15 +60,12 @@ class WeightedEtaCollection {
       subject_pool_ = std::make_unique<NativeSubjectPool>(native_threads_);
     }
     if (use_ode_) reduced_requested_ = false;
-    R_PreserveObject(retained_subject_data_);
   }
 
   ~WeightedEtaCollection() {
+    // Join before native members are destroyed; subject_lease_ releases the R
+    // owners last, including on exception unwinding during construction.
     subject_pool_.reset();
-    if (retained_engine_ != R_NilValue) R_ReleaseObject(retained_engine_);
-    if (retained_subject_data_ != R_NilValue) {
-      R_ReleaseObject(retained_subject_data_);
-    }
   }
 
   WeightedEtaCollection(const WeightedEtaCollection&) = delete;
@@ -87,61 +78,23 @@ class WeightedEtaCollection {
       throw std::invalid_argument(
         "Weighted ETA grids require one matrix and weight vector per subject.");
     }
-    common_support_ = true;
-    int reference_support = -1;
-    std::vector<double> reference_weights;
-    for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-      const Rcpp::NumericMatrix eta(eta_input[static_cast<int>(subject)]);
-      const Rcpp::NumericVector weights(weight_input[static_cast<int>(subject)]);
-      if (eta.nrow() < 1 || eta.ncol() != n_eta_ ||
-          weights.size() != eta.nrow()) {
-        throw std::invalid_argument("A weighted ETA grid has invalid dimensions.");
-      }
-      Matrix grid(eta.nrow(), eta.ncol());
-      std::vector<double> normalized(static_cast<std::size_t>(weights.size()));
-      double total = 0.0;
-      for (int row = 0; row < eta.nrow(); ++row) {
-        const double weight = weights[row];
-        if (!std::isfinite(weight) || weight < 0.0) {
-          throw std::invalid_argument("Weighted ETA probabilities must be finite and non-negative.");
-        }
-        normalized[static_cast<std::size_t>(row)] = weight;
-        total += weight;
-        for (int effect = 0; effect < n_eta_; ++effect) {
-          const double value = eta(row, effect);
-          if (!std::isfinite(value)) {
-            throw std::invalid_argument("Weighted ETA support points must be finite.");
-          }
-          grid(row, effect) = value;
-        }
-      }
-      if (!(total > 0.0) || !std::isfinite(total)) {
-        throw std::invalid_argument("Weighted ETA probabilities have zero mass.");
-      }
-      for (double& weight : normalized) weight /= total;
-      grids_[subject] = std::move(grid);
-      weights_[subject] = std::move(normalized);
-      if (reference_support < 0) {
-        reference_support = eta.nrow();
-        reference_weights = weights_[subject];
-      } else if (reference_support != eta.nrow() ||
-                 reference_weights != weights_[subject]) {
-        common_support_ = false;
-      }
+    std::vector<ConstMatrixView> grids;
+    std::vector<ConstVectorView<double>> weights;
+    std::vector<Rcpp::NumericMatrix> eta_owners;
+    std::vector<Rcpp::NumericVector> weight_owners;
+    eta_owners.reserve(eta_input.size());
+    weight_owners.reserve(weight_input.size());
+    grids.reserve(eta_input.size());
+    weights.reserve(weight_input.size());
+    for (int subject = 0; subject < eta_input.size(); ++subject) {
+      const Rcpp::NumericMatrix eta(eta_input[subject]);
+      const Rcpp::NumericVector weight(weight_input[subject]);
+      eta_owners.push_back(eta);
+      weight_owners.push_back(weight);
+      grids.emplace_back(eta.begin(), eta.nrow(), eta.ncol());
+      weights.emplace_back(weight.begin(), static_cast<std::size_t>(weight.size()));
     }
-    if (common_support_) {
-      common_weights_ = std::move(reference_weights);
-      for (std::vector<double>& subject_weights : weights_) {
-        subject_weights.clear();
-        subject_weights.shrink_to_fit();
-      }
-    } else {
-      common_weights_.clear();
-    }
-    ++grid_updates_;
-    recompute_moments();
-    reduced_dynamic_dirty_ = true;
-    observe_support_shape();
+    set_grids_native(grids, weights);
   }
 
   Rcpp::List set_importance(
@@ -296,89 +249,8 @@ class WeightedEtaCollection {
 
   void update_common(const Rcpp::NumericMatrix& eta, double gamma,
                      int max_support = 0, double prune_tolerance = 0.0) {
-    if (eta.nrow() != static_cast<int>(tapes_.size()) ||
-        eta.ncol() != n_eta_ || !std::isfinite(gamma) || gamma <= 0.0 ||
-        gamma > 1.0 || max_support < 0 || !std::isfinite(prune_tolerance) ||
-        prune_tolerance < 0.0 || prune_tolerance >= 1.0) {
-      throw std::invalid_argument(
-        "The stochastic weighted-ETA update is invalid.");
-    }
-    if (support_count() && !common_support_) {
-      throw std::logic_error(
-        "A common stochastic update cannot extend subject-specific weights.");
-    }
-    const bool reset = support_count() == 0 ||
-      gamma >= 1.0 - std::numeric_limits<double>::epsilon();
-    for (int subject = 0; subject < eta.nrow(); ++subject) {
-      for (int effect = 0; effect < n_eta_; ++effect) {
-        if (!std::isfinite(eta(subject, effect))) {
-          throw std::invalid_argument("Stochastic ETA states must be finite.");
-        }
-      }
-    }
-    if (reset) {
-      common_weights_.assign(1U, 1.0);
-    } else {
-      for (double& weight : common_weights_) weight *= 1.0 - gamma;
-      common_weights_.push_back(gamma);
-      normalize(common_weights_);
-    }
-    const Eigen::Index previous_support = reset ? 0 :
-      static_cast<Eigen::Index>(common_weights_.size() - 1U);
-    for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-      if (reset) {
-        if (grids_[subject].rows() < 1) grids_[subject].resize(1, n_eta_);
-        for (int effect = 0; effect < n_eta_; ++effect) {
-          grids_[subject](0, effect) = eta(static_cast<int>(subject), effect);
-        }
-      } else {
-        if (grids_[subject].rows() <= previous_support) {
-          const Eigen::Index capacity = std::max<Eigen::Index>(
-            previous_support + 1,
-            std::max<Eigen::Index>(4, 2 * grids_[subject].rows()));
-          Matrix next(capacity, n_eta_);
-          if (previous_support) {
-            next.topRows(previous_support) =
-              grids_[subject].topRows(previous_support);
-          }
-          grids_[subject].swap(next);
-          ++support_reallocations_;
-        }
-        for (int effect = 0; effect < n_eta_; ++effect) {
-          grids_[subject](previous_support, effect) =
-            eta(static_cast<int>(subject), effect);
-        }
-      }
-      weights_[subject].clear();
-    }
-    common_support_ = true;
-    if (!reset && (prune_tolerance > 0.0 || max_support > 0)) {
-      compress_common(max_support, prune_tolerance);
-    } else {
-      if (reset) {
-        for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-          const Vector current = grids_[subject].row(0).transpose();
-          mean_eta_.row(static_cast<Eigen::Index>(subject)) = current.transpose();
-          second_moment_[subject].noalias() = current * current.transpose();
-        }
-      } else {
-        for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-          Vector current(n_eta_);
-          for (int effect = 0; effect < n_eta_; ++effect) {
-            current[effect] = eta(static_cast<int>(subject), effect);
-          }
-          mean_eta_.row(static_cast<Eigen::Index>(subject)) =
-            (1.0 - gamma) * mean_eta_.row(static_cast<Eigen::Index>(subject)) +
-            gamma * current.transpose();
-          second_moment_[subject] =
-            (1.0 - gamma) * second_moment_[subject] +
-            gamma * current * current.transpose();
-        }
-      }
-    }
-    reduced_dynamic_dirty_ = true;
-    observe_support_shape();
-    ++stochastic_updates_;
+    update_common_native(ConstMatrixView(eta.begin(), eta.nrow(), eta.ncol()),
+                         gamma, max_support, prune_tolerance);
   }
 
   Rcpp::List evaluate_aggregate(
@@ -617,88 +489,15 @@ class WeightedEtaCollection {
   }
 
   void recenter(const Rcpp::NumericMatrix& adjustment) {
-    if (adjustment.nrow() != static_cast<int>(tapes_.size()) ||
-        adjustment.ncol() != n_eta_) {
-      throw std::invalid_argument("ETA recentering adjustment has invalid dimensions.");
-    }
-    for (int subject = 0; subject < adjustment.nrow(); ++subject) {
-      for (int effect = 0; effect < adjustment.ncol(); ++effect) {
-        if (!std::isfinite(adjustment(subject, effect))) {
-          throw std::invalid_argument("ETA recentering adjustment must be finite.");
-        }
-      }
-    }
-    for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-      Vector shift(n_eta_);
-      for (int effect = 0; effect < n_eta_; ++effect) {
-        shift[effect] = adjustment(static_cast<int>(subject), effect);
-      }
-      const Vector previous_mean =
-        mean_eta_.row(static_cast<Eigen::Index>(subject)).transpose();
-      second_moment_[subject].noalias() +=
-        previous_mean * shift.transpose() +
-        shift * previous_mean.transpose() + shift * shift.transpose();
-      mean_eta_.row(static_cast<Eigen::Index>(subject)) += shift.transpose();
-      for (int effect = 0; effect < n_eta_; ++effect) {
-        const double value = adjustment(static_cast<int>(subject), effect);
-        grids_[subject].topRows(subject_support_count(subject)).col(effect).array() +=
-          value;
-      }
-    }
-    reduced_dynamic_dirty_ = true;
-    ++recenters_;
+    recenter_native(ConstMatrixView(adjustment.begin(), adjustment.nrow(), adjustment.ncol()));
   }
 
   Rcpp::NumericVector omega_sufficient(
       int n_eta_base, int iov, const Rcpp::IntegerVector& omega_rows,
       const Rcpp::IntegerVector& omega_cols) const {
-    if (!support_count() || n_eta_base < 1 || iov < 0 || iov > n_eta_base ||
-        omega_rows.size() != omega_cols.size()) {
-      throw std::invalid_argument("Weighted OMEGA sufficient-statistic inputs are invalid.");
-    }
-    const int between = n_eta_base - iov;
-    const int occasions = iov ? (n_eta_ - between) / iov : 0;
-    if ((!iov && n_eta_ != n_eta_base) ||
-        (iov && (n_eta_ < between || (n_eta_ - between) % iov != 0 ||
-                 occasions < 1))) {
-      throw std::invalid_argument("Weighted ETA columns do not match the IOV layout.");
-    }
-    Matrix covariance = Matrix::Zero(n_eta_base, n_eta_base);
-    if (!iov) {
-      for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-        covariance.noalias() += second_moment_[subject];
-      }
-      covariance /= static_cast<double>(tapes_.size());
-    } else {
-      if (between > 0) {
-        for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-          covariance.topLeftCorner(between, between).noalias() +=
-            second_moment_[subject].topLeftCorner(between, between);
-        }
-        covariance.topLeftCorner(between, between) /=
-          static_cast<double>(tapes_.size());
-      }
-      for (std::size_t subject = 0; subject < tapes_.size(); ++subject) {
-        for (int occasion = 0; occasion < occasions; ++occasion) {
-          const int offset = between + occasion * iov;
-          covariance.bottomRightCorner(iov, iov).noalias() +=
-            second_moment_[subject].block(offset, offset, iov, iov);
-        }
-      }
-      covariance.bottomRightCorner(iov, iov) /=
-        static_cast<double>(tapes_.size() * static_cast<std::size_t>(occasions));
-    }
-    covariance.diagonal().array() += 1e-8;
-    Rcpp::NumericVector result(omega_rows.size());
-    for (R_xlen_t entry = 0; entry < omega_rows.size(); ++entry) {
-      const int row = omega_rows[entry] - 1;
-      const int column = omega_cols[entry] - 1;
-      if (row < 0 || column < 0 || row >= n_eta_base || column >= n_eta_base) {
-        throw std::invalid_argument("An OMEGA sufficient-statistic coordinate is invalid.");
-      }
-      result[entry] = covariance(row, column);
-    }
-    return result;
+    return Rcpp::wrap(omega_sufficient_native(n_eta_base, iov,
+      ConstVectorView<int>(omega_rows.begin(), omega_rows.size()),
+      ConstVectorView<int>(omega_cols.begin(), omega_cols.size())));
   }
 
   Rcpp::NumericVector sigma_expectation(
@@ -825,14 +624,18 @@ class WeightedEtaCollection {
   }
 
  private:
+  void support_changed(bool shape) override {
+    reduced_dynamic_dirty_ = true;
+    if (shape) observe_support_shape();
+  }
+
+  RSubjectExecutionLease subject_lease_;
   int n_theta_ = 0;
   int n_eta_ = 0;
   int n_sigma_ = 0;
   int n_omega_ = 0;
   std::size_t domain_ = 0U;
   ModelEngine* engine_ = nullptr;
-  SEXP retained_engine_ = R_NilValue;
-  SEXP retained_subject_data_ = R_NilValue;
   bool use_ode_ = false;
   std::vector<ObjectiveTape*> tapes_;
   std::vector<std::unique_ptr<ObjectiveTape>> owned_tapes_;
@@ -840,14 +643,6 @@ class WeightedEtaCollection {
   std::vector<SEXP> subject_data_;
   std::vector<std::vector<double>> dynamic_values_;
   std::vector<std::vector<double>> points_;
-  std::vector<Matrix> grids_;
-  std::vector<std::vector<double>> weights_;
-  std::vector<double> common_weights_;
-  Matrix mean_eta_;
-  std::vector<Matrix> second_moment_;
-  bool common_support_ = false;
-  long long grid_updates_ = 0;
-  long long stochastic_updates_ = 0;
   long long importance_updates_ = 0;
   long long evaluations_ = 0;
   long long point_evaluations_ = 0;
@@ -859,10 +654,6 @@ class WeightedEtaCollection {
   int native_threads_ = 1;
   std::unique_ptr<NativeSubjectPool> subject_pool_;
   std::string native_parallel_fallback_reason_;
-  long long recenters_ = 0;
-  long long compressed_points_ = 0;
-  long long support_reallocations_ = 0;
-  double pruned_mass_ = 0.0;
   bool reduced_requested_ = false;
   bool reduced_dynamic_dirty_ = true;
   std::unique_ptr<ObjectiveTape> reduced_tape_;
@@ -982,39 +773,15 @@ class WeightedEtaCollection {
     }
   }
 
-  int support_count() const {
-    if (grids_.empty()) return 0;
-    return common_support_ ? static_cast<int>(common_weights_.size()) :
-      static_cast<int>(grids_.front().rows());
-  }
 
-  Eigen::Index subject_support_count(std::size_t subject) const {
-    return common_support_ ? static_cast<Eigen::Index>(common_weights_.size()) :
-      grids_[subject].rows();
-  }
 
-  double probability_at(std::size_t subject, Eigen::Index support) const {
-    return common_support_ ?
-      common_weights_[static_cast<std::size_t>(support)] :
-      weights_[subject][static_cast<std::size_t>(support)];
-  }
 
-  std::vector<int> support_shape() const {
-    std::vector<int> result;
-    result.reserve(grids_.size());
-    for (std::size_t subject = 0; subject < grids_.size(); ++subject) {
-      result.push_back(static_cast<int>(subject_support_count(subject)));
-    }
-    return result;
-  }
 
-  long long support_point_count() const {
-    long long result = 0;
-    for (std::size_t subject = 0; subject < grids_.size(); ++subject) {
-      result += subject_support_count(subject);
-    }
-    return result;
-  }
+
+
+
+
+
 
   void observe_support_shape() {
     const std::vector<int> shape = support_shape();
@@ -1240,80 +1007,11 @@ class WeightedEtaCollection {
     return result;
   }
 
-  static void normalize(std::vector<double>& weights) {
-    const double total = std::accumulate(weights.begin(), weights.end(), 0.0);
-    if (!(total > 0.0) || !std::isfinite(total)) {
-      throw std::domain_error("Weighted ETA probabilities have zero mass.");
-    }
-    for (double& weight : weights) weight /= total;
-  }
 
-  void compress_common(int max_support, double tolerance) {
-    const std::vector<double>& weights = common_weights_;
-    if (weights.empty()) return;
-    std::vector<int> keep;
-    keep.reserve(weights.size());
-    for (int index = 0; index < static_cast<int>(weights.size()); ++index) {
-      if (weights[static_cast<std::size_t>(index)] >= tolerance) {
-        keep.push_back(index);
-      }
-    }
-    if (keep.empty()) {
-      keep.push_back(static_cast<int>(std::distance(
-        weights.begin(), std::max_element(weights.begin(), weights.end()))));
-    }
-    if (max_support > 0 && static_cast<int>(keep.size()) > max_support) {
-      std::vector<int> ranked = keep;
-      std::stable_sort(ranked.begin(), ranked.end(), [&](int left, int right) {
-        return weights[static_cast<std::size_t>(left)] >
-          weights[static_cast<std::size_t>(right)];
-      });
-      ranked.resize(static_cast<std::size_t>(max_support));
-      std::sort(ranked.begin(), ranked.end());
-      keep.swap(ranked);
-    }
-    if (keep.size() == weights.size()) {
-      recompute_moments();
-      return;
-    }
-    double retained = 0.0;
-    for (int index : keep) retained += weights[static_cast<std::size_t>(index)];
-    pruned_mass_ += std::max(0.0, 1.0 - retained);
-    compressed_points_ += static_cast<long long>(weights.size() - keep.size());
-    std::vector<double> compact_weights;
-    compact_weights.reserve(keep.size());
-    for (int index : keep) {
-      compact_weights.push_back(weights[static_cast<std::size_t>(index)]);
-    }
-    normalize(compact_weights);
-    for (std::size_t subject = 0; subject < grids_.size(); ++subject) {
-      Matrix compact(static_cast<Eigen::Index>(keep.size()), n_eta_);
-      for (std::size_t row = 0; row < keep.size(); ++row) {
-        compact.row(static_cast<Eigen::Index>(row)) =
-          grids_[subject].row(keep[row]);
-      }
-      grids_[subject].swap(compact);
-      weights_[subject].clear();
-    }
-    common_weights_.swap(compact_weights);
-    recompute_moments();
-  }
 
-  void recompute_moments() {
-    mean_eta_.setZero();
-    for (Matrix& moment : second_moment_) moment.setZero();
-    for (std::size_t subject = 0; subject < grids_.size(); ++subject) {
-      for (Eigen::Index support = 0;
-           support < subject_support_count(subject); ++support) {
-        const double probability = probability_at(subject, support);
-        const Vector eta = grids_[subject].row(support).transpose();
-        mean_eta_.row(static_cast<Eigen::Index>(subject)) +=
-          probability * eta.transpose();
-        second_moment_[subject].noalias() +=
-          probability * eta * eta.transpose();
-      }
-    }
-  }
+
+
+
 
   void validate_parameters(
       const Rcpp::NumericVector& theta, const Rcpp::NumericVector& sigma,

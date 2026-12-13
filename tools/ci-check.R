@@ -1,7 +1,52 @@
 packages <- c("LibeRtAD", "LibeRation", "LibeRary", "LibeRator", "LibeRality", "LibeRties")
+arguments <- commandArgs(trailingOnly = TRUE)
+package_argument <- arguments[startsWith(arguments, "--packages=")]
+if (length(arguments) != length(package_argument) || length(package_argument) > 1L) {
+  stop("Usage: Rscript tools/ci-check.R [--packages=PackageA,PackageB]", call. = FALSE)
+}
+if (length(package_argument)) {
+  requested <- strsplit(sub("--packages=", "", package_argument, fixed = TRUE),
+                        ",", fixed = TRUE)[[1L]]
+  if (!length(requested) || any(!requested %in% packages)) {
+    stop("Select one or more known ecosystem package names.", call. = FALSE)
+  }
+  packages <- packages[packages %in% requested]
+  message("Explicit partial package check: ", paste(packages, collapse = ", "))
+}
 root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 source(file.path(root, "tools", "validation-runtime.R"), local = TRUE)
 liber_validation_assert_repository_hygiene(root)
+refactor_gate_status <- system2(
+  file.path(R.home("bin"), "Rscript"), file.path(root, "tools", "refactor-gate-check.R")
+)
+if (!identical(refactor_gate_status, 0L)) stop("Refactor gate self-check failed.", call. = FALSE)
+extended_gate_status <- system2(
+  file.path(R.home("bin"), "Rscript"), shQuote(file.path(root, "tools", "refactor-extended-gate-check.R"))
+)
+if (!identical(extended_gate_status, 0L)) stop("Extended refactor verifier self-check failed.", call. = FALSE)
+release_gate_status <- system2(
+  file.path(R.home("bin"), "Rscript"), shQuote(file.path(root, "tools", "release-qualification-gate-check.R"))
+)
+if (!identical(release_gate_status, 0L)) stop("Release qualification wrapper self-check failed.", call. = FALSE)
+architecture_status <- system2(
+  file.path(R.home("bin"), "Rscript"),
+  file.path(root, "tools", "architecture-check.R")
+)
+if (!identical(architecture_status, 0L)) {
+  stop("Architectural dependency validation failed.", call. = FALSE)
+}
+for (gate in c("architecture-service-check.R", "architecture-application-check.R")) {
+  status <- system2(file.path(R.home("bin"), "Rscript"),
+                    file.path(root, "tools", gate))
+  if (!identical(status, 0L)) stop("Architectural contract failed: ", gate, call. = FALSE)
+}
+native_boundary_status <- system2(
+  file.path(R.home("bin"), "Rscript"),
+  file.path(root, "tools", "native-program-check.R")
+)
+if (!identical(native_boundary_status, 0L)) {
+  stop("Native program boundary validation failed.", call. = FALSE)
+}
 installer_status <- system2(
   file.path(R.home("bin"), "Rscript"),
   c(file.path(root, "tools", "installer-check.R"), root)

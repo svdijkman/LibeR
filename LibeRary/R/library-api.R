@@ -354,7 +354,7 @@ library_review <- function(library_id, status = c("review", "validated", "deprec
   status <- match.arg(status)
   reviewer <- trimws(as.character(reviewer))
   if (length(reviewer) != 1L || is.na(reviewer) || !nzchar(reviewer)) stop("`reviewer` is required.")
-  .library_with_lock(root, {
+  .library_catalog_repository(root)$transaction(function() {
     manifest <- .library_read_manifest(library_id, root)
     if (status == "validated" && isTRUE(manifest$model$generated_suggestion) && !isTRUE(confirm_generated)) {
       stop("Set `confirm_generated=TRUE` only after reviewing every generated suggestion.")

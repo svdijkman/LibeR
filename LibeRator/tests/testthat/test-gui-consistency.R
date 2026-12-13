@@ -1,8 +1,5 @@
 test_that("therapeutic GUI retains shared theme, dove, and responsive controls", {
-  script <- paste(readLines(
-    system.file("htmlwidgets", "liberatorWorkbench.js", package = "LibeRator"),
-    warn = FALSE
-  ), collapse = "\n")
+  script <- paste(.workbench_source_lines("LibeRator"), collapse = "\n")
   base_css <- paste(readLines(
     system.file("htmlwidgets", "liberatorWorkbench.css", package = "LibeRator"),
     warn = FALSE

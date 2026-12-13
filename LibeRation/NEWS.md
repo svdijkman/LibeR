@@ -1,3 +1,13 @@
+# LibeRation development version
+
+- Keeps the native L-BFGS state alive across fixed and weighted M-steps,
+  fixing an access violation during optimised ADVAN13 importance sampling.
+  Expired optimiser pointers now raise an R error.
+- Recovers cycling conditional mode searches by recording a new derivative
+  tape at the line-search trial without resetting the optimiser. This fixes
+  FOCEI gradient failures for three-compartment, ADVAN6 and ADVAN13 models
+  under both numerical policies.
+
 # LibeRation 0.10.10
 
 - Splits estimator, likelihood, event, ADVAN, and diagnostic sources along

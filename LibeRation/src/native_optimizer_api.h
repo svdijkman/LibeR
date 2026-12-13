@@ -2,15 +2,11 @@
 #define LIBERATION_NATIVE_OPTIMIZER_API_HPP
 
 #include <Rcpp.h>
-#include <LibeRtAD/eigen_r.hpp>
+#include "native_optimizer_core.h"
 
 #include <functional>
 
 namespace liberation {
-
-using NativeValueFunction = std::function<double(const Eigen::VectorXd&)>;
-using NativeGradientFunction =
-  std::function<Eigen::VectorXd(const Eigen::VectorXd&)>;
 
 Rcpp::List native_optimizer_core(
     const NativeValueFunction& objective,

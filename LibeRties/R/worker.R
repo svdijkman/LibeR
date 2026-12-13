@@ -1,23 +1,22 @@
 .ls_run_job <- function(job_dir) {
-  claim <- file.path(job_dir, ".claimed")
-  on.exit(unlink(claim, recursive = TRUE, force = TRUE), add = TRUE)
+  on.exit(.ls_job_lifecycle(job_dir)$release_claim(), add = TRUE)
   metadata <- .ls_read_meta(job_dir)
   if (identical(metadata$status, "cancelled")) return(invisible(NULL))
   payload <- .ls_payload_path(job_dir)
   if (!.ls_digest_matches(payload, metadata, "payload")) {
-    .ls_update_meta(job_dir, list(
+    .ls_job_lifecycle(job_dir)$transition("fail_active", list(
       status = "failed", finished = .ls_now(),
       error = "Payload checksum mismatch before worker execution."
-    ), allowed_status = c("queued", "running"))
+    ))
     return(invisible(NULL))
   }
-  .ls_update_meta(job_dir, list(
+  .ls_job_lifecycle(job_dir)$transition("worker_start", list(
     status = "running", started = .ls_now(), pid = Sys.getpid(),
     pid_started = tryCatch(ps::ps_create_time(ps::ps_handle()), error = function(e) NA_real_),
     error = ""
-  ), allowed_status = "queued")
+  ))
   if (!identical(.ls_read_meta(job_dir)$status, "running")) return(invisible(NULL))
-  unlink(claim, recursive = TRUE, force = TRUE)
+  .ls_job_lifecycle(job_dir)$release_claim()
   result <- tryCatch({
     job <- .ls_read_rds(payload)
     if (!inherits(job, "liber_job") || !identical(job$schema, "liber.job") ||
@@ -73,29 +72,29 @@
   if (identical(latest$status, "cancelled")) return(invisible(NULL))
   if (inherits(result, "error")) {
     writeLines(conditionMessage(result), file.path(job_dir, "error.txt"), useBytes = TRUE)
-    .ls_update_meta(job_dir, list(
+    .ls_job_lifecycle(job_dir)$transition("fail_running", list(
       status = "failed", finished = .ls_now(), error = conditionMessage(result)
-    ), allowed_status = "running")
+    ))
     return(invisible(NULL))
   }
   result_bytes <- length(serialize(result, NULL, version = 3))
   limits <- .ls_limits(latest$limits %||% list())
   if (result_bytes > limits$max_result_mb * 1024^2) {
-    .ls_update_meta(job_dir, list(
+    .ls_job_lifecycle(job_dir)$transition("fail_running", list(
       status = "failed", finished = .ls_now(),
       error = "Worker result exceeds the configured max_result_mb limit.",
       termination_reason = "result-size limit exceeded"
-    ), allowed_status = "running")
+    ))
     return(invisible(NULL))
   }
   result_path <- .ls_result_path(job_dir)
   .ls_atomic_save_rds(result, result_path)
-  published <- .ls_update_meta(job_dir, list(
+  published <- .ls_job_lifecycle(job_dir)$transition("worker_complete", list(
     status = "completed", finished = .ls_now(),
     result_md5 = .ls_md5(result_path), result_sha256 = .ls_sha256(result_path),
     result_bytes = file.info(result_path)$size,
     termination_reason = "completed normally"
-  ), allowed_status = "running")
+  ))
   if (!identical(published$status, "completed")) unlink(result_path, force = TRUE)
   invisible(NULL)
 }

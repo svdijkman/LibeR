@@ -121,10 +121,7 @@ test_that("single-model AI settings migrate without losing the old choice", {
 })
 
 test_that("Help and Report generation route through separate lazy models", {
-  script <- readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  )
+  script <- .workbench_source_lines("LibeRation")
   script <- paste(script, collapse = "\n")
   expect_match(script, 'purpose:"help"', fixed = TRUE)
   expect_match(script, 'purpose:"report"', fixed = TRUE)
@@ -137,10 +134,7 @@ test_that("Help and Report generation route through separate lazy models", {
 })
 
 test_that("visual builder renders safe structural-parameter deletion", {
-  script <- readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  )
+  script <- .workbench_source_lines("LibeRation")
   script <- paste(script, collapse = "\n")
   expect_match(script, "function removeParameter\\(index\\)")
   expect_match(script, "This parameter is used by a compartment or flow", fixed = TRUE)
@@ -151,10 +145,7 @@ test_that("visual builder renders safe structural-parameter deletion", {
 })
 
 test_that("code editor exposes resizable synchronized parameter tables", {
-  script <- paste(readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  ), collapse = "\n")
+  script <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   expect_match(script, "function maximumCodeReference", fixed = TRUE)
   expect_match(script, "function synchronizedParameters", fixed = TRUE)
   expect_match(script, 'unitLabel:"THETA"', fixed = TRUE)

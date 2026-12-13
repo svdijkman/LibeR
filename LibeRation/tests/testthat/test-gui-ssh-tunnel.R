@@ -107,10 +107,7 @@ test_that("SSH readiness reports the operating-system client when available", {
 })
 
 test_that("the remote-server dialog exposes the managed SSH wizard", {
-  source <- paste(readLines(
-    system.file("htmlwidgets", "liberWorkbench.js", package = "LibeRation"),
-    warn = FALSE
-  ), collapse = "\n")
+  source <- paste(.workbench_source_lines("LibeRation"), collapse = "\n")
   expect_match(source, "SSH tunnel", fixed = TRUE)
   expect_match(source, "SSH destination", fixed = TRUE)
   expect_match(source, "Optional jump host", fixed = TRUE)

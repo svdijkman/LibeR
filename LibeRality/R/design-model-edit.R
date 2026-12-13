@@ -1,4 +1,5 @@
-.lity_gui_model_rows <- function(value) {
+# Validated design command transformations shared by interactive/headless use.
+.lity_design_model_rows <- function(value) {
   if (is.null(value)) return(list())
   if (is.data.frame(value)) {
     return(lapply(seq_len(nrow(value)), function(index) {
@@ -11,7 +12,7 @@
   value
 }
 
-.lity_gui_model_number <- function(row, field, label, finite = TRUE) {
+.lity_design_model_number <- function(row, field, label, finite = TRUE) {
   value <- suppressWarnings(as.numeric(row[[field]]))
   if (length(value) != 1L || is.na(value) || (finite && !is.finite(value))) {
     .lity_stop(label, " requires one ", if (finite) "finite " else "",
@@ -20,8 +21,8 @@
   value
 }
 
-.lity_gui_model_table <- function(value, type) {
-  rows <- .lity_gui_model_rows(value)
+.lity_design_model_table <- function(value, type) {
+  rows <- .lity_design_model_rows(value)
   if (!length(rows)) {
     if (identical(type, "theta")) {
       .lity_stop("A model must retain at least one THETA.")
@@ -33,17 +34,17 @@
     ))
   }
   values <- vapply(rows, function(row) {
-    .lity_gui_model_number(row, "value", paste(toupper(type), "initial"))
+    .lity_design_model_number(row, "value", paste(toupper(type), "initial"))
   }, numeric(1))
   fixed <- vapply(rows, function(row) isTRUE(row$fixed), logical(1))
   if (identical(type, "theta")) {
     lower <- vapply(rows, function(row) {
-      .lity_gui_model_number(
+      .lity_design_model_number(
         row, "lower", "THETA lower bound", finite = FALSE
       )
     }, numeric(1))
     upper <- vapply(rows, function(row) {
-      .lity_gui_model_number(
+      .lity_design_model_number(
         row, "upper", "THETA upper bound", finite = FALSE
       )
     }, numeric(1))
@@ -54,10 +55,10 @@
   }
   if (identical(type, "omega")) {
     row_index <- vapply(rows, function(row) {
-      as.integer(.lity_gui_model_number(row, "row", "OMEGA row"))
+      as.integer(.lity_design_model_number(row, "row", "OMEGA row"))
     }, integer(1))
     column_index <- vapply(rows, function(row) {
-      as.integer(.lity_gui_model_number(row, "col", "OMEGA column"))
+      as.integer(.lity_design_model_number(row, "col", "OMEGA column"))
     }, integer(1))
     return(data.frame(
       OMEGA = seq_along(rows), ROW = row_index, COL = column_index,
@@ -70,11 +71,11 @@
   )
 }
 
-.lity_gui_update_model <- function(design, event) {
+.lity_design_update_model <- function(design, event) {
   current <- design$model
-  theta <- .lity_gui_model_table(event$theta, "theta")
-  omega <- .lity_gui_model_table(event$omega, "omega")
-  sigma <- .lity_gui_model_table(event$sigma, "sigma")
+  theta <- .lity_design_model_table(event$theta, "theta")
+  omega <- .lity_design_model_table(event$omega, "omega")
+  sigma <- .lity_design_model_table(event$sigma, "sigma")
   updates <- list(
     PK_SOURCE = paste(as.character(event$pk %||% ""), collapse = "\n"),
     PRED_SOURCE = paste(as.character(event$pred %||% ""), collapse = "\n"),

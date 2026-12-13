@@ -194,7 +194,12 @@ test_that("GUI template creation registers and selects the model", {
 
     selected <- state$model_id
     state$model_id <- NULL
-    restore_model_selection("P-MODEL-001")
+    # Exercise restoration through the actual workbench command. The model
+    # preference is owned by the therapy service, not a server-local helper.
+    session$setInputs(liberator_workbench_event = list(
+      action = "select_patient", id = "P-MODEL-001", nonce = 4
+    ))
+    session$flushReact()
     expect_equal(state$model_id, selected)
   })
 })

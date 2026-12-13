@@ -38,22 +38,17 @@
 .library_entry_detail_ui <- function(entry, root, pdf_url = "") {
   if (!requireNamespace("shiny", quietly = TRUE)) return(NULL)
   tags <- shiny::tags
-  m <- entry$manifest
-  id <- entry$library_id %||% m$library_id %||% ""
-  st <- m$status %||% ""
-  keywords <- as.character(unlist(m$study$keywords %||% character()))
-  kw_txt <- if (length(keywords)) paste(keywords, collapse = ", ") else "\u2014"
-  abstract <- as.character(m$study$abstract %||% "")[[1L]]
-  prov <- m$provenance %||% list()
-  implementations <- m$model$implementations %||% list()
-  implementation <- if (length(implementations)) implementations[[1L]] else list()
-  reproduction <- m$qualification$reproduction %||% list(status = "not_planned")
-  clinical <- .library_current_clinical_records(
-    m$qualification$clinical_use %||% list()
-  )
-  clinical_status <- unique(vapply(clinical, function(record) {
-    as.character(record$status %||% "")
-  }, character(1)))
+  detail <- .library_entry_detail_query(entry, root)
+  m <- detail$manifest
+  id <- detail$id
+  st <- detail$status
+  kw_txt <- detail$keywords
+  abstract <- detail$abstract
+  prov <- detail$provenance
+  implementation <- detail$implementation
+  reproduction <- detail$reproduction
+  clinical <- detail$clinical
+  clinical_status <- detail$clinical_status
   clinical_ui <- if (length(clinical)) {
     tags$div(class = "lib-cohort-list", lapply(clinical, function(record) {
       scope <- record$scope %||% list()
@@ -85,10 +80,7 @@
     class = "text-muted",
     "No institution-specific clinical-use qualification is recorded."
   )
-  ledger_path <- file.path(entry$paths$extraction, "evidence-ledger.json")
-  ledger <- if (file.exists(ledger_path)) {
-    tryCatch(jsonlite::fromJSON(ledger_path, simplifyVector = FALSE), error = function(e) NULL)
-  } else NULL
+  ledger <- detail$ledger
   ledger_checks <- ledger$deterministic_checks %||% list()
   ledger_ui <- if (is.list(ledger)) {
     tags$div(
@@ -211,8 +203,7 @@
     tags$h5("Model (model.ctl)"),
     tags$pre(
       class = "lib-ctl-box",
-      paste(tryCatch(library_model(id, root),
-                     error = function(e) paste("#", conditionMessage(e))), collapse = "\n")
+      detail$model_text
     )
   )
 }

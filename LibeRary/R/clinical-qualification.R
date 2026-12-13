@@ -252,7 +252,7 @@ print.library_clinical_qualification <- function(x, ...) {
 library_clinical_qualify <- function(
     library_id, qualification, root = library_catalog_root()) {
   qualification <- library_clinical_qualification_validate(qualification)
-  .library_with_lock(root, {
+  .library_catalog_repository(root)$transaction(function() {
     manifest <- .library_read_manifest(library_id, root)
     if (identical(qualification$status, "qualified") &&
         !identical(tolower(as.character(manifest$status %||% "")), "validated")) {

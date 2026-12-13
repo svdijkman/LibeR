@@ -1,4 +1,5 @@
-.lity_gui_numbers <- function(value, name, allow_empty = FALSE, integer = FALSE) {
+# Validated design command transformations shared by interactive/headless use.
+.lity_design_numbers <- function(value, name, allow_empty = FALSE, integer = FALSE) {
   text <- trimws(as.character(value %||% "")[[1L]])
   if (!nzchar(text)) {
     if (allow_empty) return(numeric())
@@ -12,13 +13,13 @@
   values
 }
 
-.lity_gui_optional_number <- function(value, name) {
+.lity_design_optional_number <- function(value, name) {
   text <- trimws(as.character(value %||% "")[[1L]])
   if (!nzchar(text)) return(NULL)
   .lity_number(suppressWarnings(as.numeric(text)), name)
 }
 
-.lity_gui_key <- function(items, prefix, label) {
+.lity_design_key <- function(items, prefix, label) {
   base <- tolower(gsub("[^a-zA-Z0-9]+", "-", trimws(label)))
   base <- gsub("(^-+|-+$)", "", base)
   if (!nzchar(base)) base <- prefix
@@ -29,7 +30,7 @@
   paste0(key, "-", index)
 }
 
-.lity_gui_relevel_scenarios <- function(scenarios) {
+.lity_design_relevel_scenarios <- function(scenarios) {
   if (!length(scenarios)) return(scenarios)
   probability <- vapply(scenarios, `[[`, numeric(1), "probability")
   if (!all(is.finite(probability)) || sum(probability) <= 0) probability[] <- 1
@@ -38,14 +39,14 @@
   scenarios
 }
 
-.lity_gui_upsert_arm <- function(design, event) {
+.lity_design_upsert_arm <- function(design, event) {
   id <- as.character(event$id %||% "")[[1L]]
   existing <- if (nzchar(id)) design$arms[[id]] else NULL
   name <- trimws(as.character(event$name %||% existing$name %||% "New arm")[[1L]])
-  sampling_times <- .lity_gui_numbers(event$samplingTimes, "Sampling times")
-  dose_times <- .lity_gui_numbers(event$doseTimes %||% "0", "Dose times")
-  dose_amounts <- .lity_gui_numbers(event$doseAmounts %||% "0", "Dose amounts")
-  rates <- .lity_gui_numbers(event$rates %||% "0", "Rates")
+  sampling_times <- .lity_design_numbers(event$samplingTimes, "Sampling times")
+  dose_times <- .lity_design_numbers(event$doseTimes %||% "0", "Dose times")
+  dose_amounts <- .lity_design_numbers(event$doseAmounts %||% "0", "Dose amounts")
+  rates <- .lity_design_numbers(event$rates %||% "0", "Rates")
   if (length(dose_amounts) != 1L && length(dose_amounts) != length(dose_times)) {
     .lity_stop("Dose amounts must have length one or match the number of dose times.")
   }
@@ -84,7 +85,7 @@
       list(route = as.character(event$route %||% "extravascular")[[1L]])
     )
   )
-  if (!nzchar(id)) id <- .lity_gui_key(design$arms, "arm", name)
+  if (!nzchar(id)) id <- .lity_design_key(design$arms, "arm", name)
   old_name <- existing$name %||% NULL
   design$arms[[id]] <- arm
   if (!is.null(old_name) && !identical(old_name, name)) {
@@ -101,7 +102,7 @@
   design
 }
 
-.lity_gui_remove_arm <- function(design, id) {
+.lity_design_remove_arm <- function(design, id) {
   if (!id %in% names(design$arms)) .lity_stop("Unknown design arm.")
   if (length(design$arms) <= 1L) .lity_stop("A design must retain at least one arm.")
   name <- design$arms[[id]]$name
@@ -113,14 +114,14 @@
   design
 }
 
-.lity_gui_upsert_endpoint <- function(design, event) {
+.lity_design_upsert_endpoint <- function(design, event) {
   id <- as.character(event$id %||% "")[[1L]]
   existing <- if (nzchar(id)) design$endpoints[[id]] else NULL
   name <- trimws(as.character(event$name %||% existing$name %||% "Endpoint")[[1L]])
-  thresholds <- .lity_gui_numbers(
+  thresholds <- .lity_design_numbers(
     event$thresholds %||% "", "Thresholds", allow_empty = TRUE
   )
-  dispersion <- .lity_gui_optional_number(event$dispersion %||% "", "dispersion")
+  dispersion <- .lity_design_optional_number(event$dispersion %||% "", "dispersion")
   optional_text <- function(value) {
     value <- trimws(as.character(value %||% "")[[1L]])
     if (nzchar(value)) value else NULL
@@ -137,12 +138,12 @@
     target = existing$target %||% NULL,
     metadata = existing$metadata %||% list()
   )
-  if (!nzchar(id)) id <- .lity_gui_key(design$endpoints, "endpoint", name)
+  if (!nzchar(id)) id <- .lity_design_key(design$endpoints, "endpoint", name)
   design$endpoints[[id]] <- endpoint
   design
 }
 
-.lity_gui_remove_endpoint <- function(design, id) {
+.lity_design_remove_endpoint <- function(design, id) {
   if (!id %in% names(design$endpoints)) .lity_stop("Unknown endpoint.")
   if (length(design$endpoints) <= 1L) .lity_stop("A design must retain at least one endpoint.")
   design$endpoints[[id]] <- NULL
@@ -152,12 +153,12 @@
   design
 }
 
-.lity_gui_upsert_scenario <- function(design, event) {
+.lity_design_upsert_scenario <- function(design, event) {
   id <- as.character(event$id %||% "")[[1L]]
   existing <- if (nzchar(id)) design$scenarios[[id]] else NULL
   name <- trimws(as.character(event$name %||% existing$name %||% "Scenario")[[1L]])
   values <- function(field) {
-    parsed <- .lity_gui_numbers(event[[field]] %||% "", field, allow_empty = TRUE)
+    parsed <- .lity_design_numbers(event[[field]] %||% "", field, allow_empty = TRUE)
     if (length(parsed)) parsed else NULL
   }
   scenario <- lity_scenario(
@@ -173,21 +174,21 @@
     missed_sample = as.numeric(event$missedSample %||% 0),
     metadata = existing$metadata %||% list()
   )
-  if (!nzchar(id)) id <- .lity_gui_key(design$scenarios, "scenario", name)
+  if (!nzchar(id)) id <- .lity_design_key(design$scenarios, "scenario", name)
   design$scenarios[[id]] <- scenario
-  design$scenarios <- .lity_gui_relevel_scenarios(design$scenarios)
+  design$scenarios <- .lity_design_relevel_scenarios(design$scenarios)
   design
 }
 
-.lity_gui_remove_scenario <- function(design, id) {
+.lity_design_remove_scenario <- function(design, id) {
   if (!id %in% names(design$scenarios)) .lity_stop("Unknown scenario.")
   if (length(design$scenarios) <= 1L) .lity_stop("A design must retain at least one scenario.")
   design$scenarios[[id]] <- NULL
-  design$scenarios <- .lity_gui_relevel_scenarios(design$scenarios)
+  design$scenarios <- .lity_design_relevel_scenarios(design$scenarios)
   design
 }
 
-.lity_gui_upsert_variable <- function(design, event) {
+.lity_design_upsert_variable <- function(design, event) {
   id <- as.character(event$id %||% "")[[1L]]
   name <- trimws(as.character(event$name %||% "Design variable")[[1L]])
   type <- as.character(event$type %||% "continuous")[[1L]]
@@ -196,7 +197,7 @@
     result <- trimws(strsplit(value_text, ",", fixed = TRUE)[[1L]])
     result[nzchar(result)]
   } else {
-    .lity_gui_numbers(value_text, "Candidate values", allow_empty = TRUE)
+    .lity_design_numbers(value_text, "Candidate values", allow_empty = TRUE)
   }
   variable <- lity_variable(
     name = name,
@@ -211,18 +212,18 @@
       trimws(as.character(event$covariate)[[1L]])
     } else NULL
   )
-  if (!nzchar(id)) id <- .lity_gui_key(design$variables, "variable", name)
+  if (!nzchar(id)) id <- .lity_design_key(design$variables, "variable", name)
   design$variables[[id]] <- variable
   design
 }
 
-.lity_gui_remove_variable <- function(design, id) {
+.lity_design_remove_variable <- function(design, id) {
   if (!id %in% names(design$variables)) .lity_stop("Unknown design variable.")
   design$variables[[id]] <- NULL
   design
 }
 
-.lity_gui_upsert_constraint <- function(design, event) {
+.lity_design_upsert_constraint <- function(design, event) {
   id <- as.character(event$id %||% "")[[1L]]
   name <- trimws(as.character(event$name %||% "Constraint")[[1L]])
   parameters <- trimws(as.character(event$parameters %||% "")[[1L]])
@@ -240,15 +241,15 @@
     arm = optional_text("arm"),
     endpoint = optional_text("endpoint"),
     parameters = parameters,
-    lower = .lity_gui_optional_number(event$lower %||% "", "lower"),
-    upper = .lity_gui_optional_number(event$upper %||% "", "upper")
+    lower = .lity_design_optional_number(event$lower %||% "", "lower"),
+    upper = .lity_design_optional_number(event$upper %||% "", "upper")
   )
-  if (!nzchar(id)) id <- .lity_gui_key(design$constraints, "constraint", name)
+  if (!nzchar(id)) id <- .lity_design_key(design$constraints, "constraint", name)
   design$constraints[[id]] <- constraint
   design
 }
 
-.lity_gui_remove_constraint <- function(design, id) {
+.lity_design_remove_constraint <- function(design, id) {
   if (!id %in% names(design$constraints)) .lity_stop("Unknown constraint.")
   design$constraints[[id]] <- NULL
   design

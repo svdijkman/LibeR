@@ -1,7 +1,7 @@
 # Curvature at the returned conditional mode
 
-The [accepted reference](NUMERICAL-REFERENCE-2026-12-13.md) is the numerical
-code from `43d573e`. A separate investigation found that its exact conditional
+This investigation used the [PR 2 reference](NUMERICAL-REFERENCE-2026-12-13.md#previous-reference-after-pr-2)
+from `43d573e`. Its exact conditional
 Hessian could describe a discarded trial. Commit `3a7045b` corrects that
 defect (E16). This changes some previously successful outputs. The six
 reviewed FOCEI corrections do not authorise these changes.
@@ -256,9 +256,8 @@ and cross-package integration passed separately. The browser run retained
 a static inspection warning about three server-local names. Live NONMEM,
 nlmixr2 and the two optional ncar comparisons were skipped.
 
-The original 22-fit check and the extended strict comparison both failed
-on changed successful results. The reference and the six-case FOCEI
-approval remain intact. The [release verifier](../../tools/README-refactor-extended.md#release-entry-point)
-does not allow that approval to cover these differences. A separate
-review of changed successful outputs is needed before replacing the
-reference. No tolerance was applied to the preservation decision.
+Both suites failed strict preservation against `43d573e`. Those comparisons
+and the six-case FOCEI approval remain intact. Following separate review,
+the operator accepted all 26 corrections and authorised the
+[new reference](NUMERICAL-REFERENCE-2026-12-13.md#current-reference)
+at `59accac`. No tolerance was applied to either comparison.

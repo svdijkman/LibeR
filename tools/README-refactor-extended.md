@@ -142,6 +142,11 @@ are deliberately outside this mechanism.
 
 ## Commands
 
+Use the [current numerical reference](../docs/architecture/NUMERICAL-REFERENCE-2026-12-13.md#current-reference)
+and its matching installed build for the baseline. The reference history
+records the separate review of changes to successful results. Start each
+new comparison in strict mode.
+
 Run from the repository root using the same R/toolchain for both builds. On this
 Windows development machine use R 4.6.x and Rtools45. Keep package installations
 isolated; never overwrite the user's usual R library for this gate.
@@ -151,7 +156,7 @@ Rscript --vanilla tools/refactor-extended-gate-check.R
 Rscript --vanilla tools/refactor-extended-identity.R --action=manifest
 
 # Sequentially, never concurrently: these include PSOCK subject-worker cases.
-Rscript --vanilla tools/refactor-extended-identity.R --action=capture --library="<baseline-library>" --revision=4d2173d170a3ba0cba23aec88d36385ae37dbff7 --output="<evidence>/extended-base.rds"
+Rscript --vanilla tools/refactor-extended-identity.R --action=capture --library="<baseline-library>" --revision="<baseline-build-label>" --output="<evidence>/extended-base.rds"
 Rscript --vanilla tools/refactor-extended-identity.R --action=capture --library="<candidate-library>" --revision="<candidate-build-label>" --output="<evidence>/extended-candidate.rds"
 
 Rscript --vanilla tools/refactor-extended-identity.R --action=compare --baseline="<evidence>/extended-base.rds" --candidate="<evidence>/extended-candidate.rds" --check=preservation --report="<evidence>/extended-comparison.rds"

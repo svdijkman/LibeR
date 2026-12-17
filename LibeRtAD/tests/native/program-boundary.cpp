@@ -11,6 +11,7 @@
 #include <LibeRtAD/tape_native.hpp>
 #pragma pop_macro("NDEBUG")
 
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
@@ -83,6 +84,29 @@ int main() {
   require(value.size() == 1 && value[0] == 6.0, "Native AD value is incorrect.");
   require(gradient.size() == 1 && gradient[0] == 5.0, "Native AD gradient is incorrect.");
   require(hessian.size() == 1 && hessian[0] == 2.0, "Native AD Hessian is incorrect.");
+
+  // At this scale the quadratic corrections round away, but adding the
+  // input to one first loses the entire result. Replay from ordinary inputs.
+  libertad::ProgramIR small_ir;
+  small_ir.input_names = {"X", "Z"};
+  small_ir.nodes = {
+    node(Op::input, 0), node(Op::input, 1), node(Op::expm1, 0), node(Op::log1p, 1)
+  };
+  small_ir.output_names = {"E", "L"};
+  small_ir.output_nodes = {2, 3};
+  auto small = std::make_shared<const libertad::NativeProgram>(small_ir);
+  auto small_tape = libertad::record_program_tape(
+    small, {0.5, 0.5}, {"X", "Z"}, {"E", "L"}, true);
+  const double tiny = std::ldexp(1.0, -60);
+  const std::vector<double> tiny_point{tiny, -tiny};
+  require(small->eval_outputs(tiny_point, {0, 1}) == tiny_point,
+          "Native expm1/log1p lost small inputs.");
+  require(libertad::tape_forward_zero(*small_tape, tiny_point) == tiny_point,
+          "Taped expm1/log1p lost small inputs.");
+  const auto tail = libertad::tape_jacobian(*small_tape, {-50.0, -0.5});
+  require(std::abs(tail[0] / std::exp(-50.0) - 1.0) < 2e-15 && tail[1] == 0.0 &&
+          tail[2] == 0.0 && tail[3] == 2.0,
+          "Taped expm1/log1p lost derivatives on replay.");
 
   // The persistent tape service, not an R wrapper, owns recording and derivative
   // state. Changing a dynamic input must not require another program or tape.

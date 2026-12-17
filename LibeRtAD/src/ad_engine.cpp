@@ -4,6 +4,7 @@
 #include <LibeRtAD/eigen.hpp>
 #include <LibeRtAD/program_r.hpp>
 #include <LibeRtAD/eigen_solver.hpp>
+#include <cppad/local/graph/json_parser.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -56,6 +57,32 @@ std::vector<double> tape_point(const TapeHandle& tape, const Rcpp::NumericVector
                static_cast<long long>(tape.domain.size()));
   }
   return numeric_vector(x);
+}
+
+// The release-mode CppAD reader trusts its node indices. Older conditional
+// caches can have valid JSON but refer to nodes that do not exist. Validate
+// the one-based, topologically ordered references before building the tape.
+void validate_graph_nodes(const CppAD::cpp_graph& graph) {
+  std::size_t available = graph.n_dynamic_ind_get() + graph.n_variable_ind_get() +
+                          graph.constant_vec_size();
+  auto check = [&](std::size_t node) {
+    if (node == 0 || node > available) {
+      Rcpp::stop("Cached CppAD graph has an invalid node reference. Record the tape again.");
+    }
+  };
+  // Like CppAD's from_graph, only advance when another operator exists.
+  auto it = graph.begin();
+  for (std::size_t i = 0; i < graph.operator_vec_size(); ++i) {
+    if (i != 0) ++it;
+    const auto op = *it;
+    for (std::size_t j = 0; j < op.arg_node_ptr->size(); ++j) {
+      check((*op.arg_node_ptr)[j]);
+    }
+    available += op.n_result;
+  }
+  for (std::size_t i = 0; i < graph.dependent_vec_size(); ++i) {
+    check(graph.dependent_vec_get(i));
+  }
 }
 
 using libertad::tape_forward_zero;
@@ -111,6 +138,14 @@ SEXP libertad_tape_create(
   pointer.attr("domain") = Rcpp::wrap(domain);
   pointer.attr("dynamic") = Rcpp::wrap(dynamic_names);
   pointer.attr("range") = Rcpp::wrap(range);
+  // Only conditional programs can acquire CSkipOp records. Retain the
+  // original R recording point for a portable export of these tapes.
+  if (optimize && std::any_of(program.nodes.begin(), program.nodes.end(),
+      [](const libertad::Node& node) {
+        return node.op == libertad::Op::expm1 || node.op >= libertad::Op::min;
+      })) {
+    pointer.attr("export_recording_values") = at;
+  }
   return pointer;
 }
 
@@ -167,6 +202,16 @@ Rcpp::List libertad_tape_info(SEXP tape_pointer) {
 // [[Rcpp::export(name = ".libertad_tape_graph_json")]]
 std::string libertad_tape_graph_json(SEXP tape_pointer) {
   Rcpp::XPtr<TapeHandle> tape(tape_pointer);
+  // The bundled graph writer cannot advance past CSkipOp records. Rebuild
+  // from the validated program and optimize once for export. Re-optimizing
+  // an existing tape can mishandle dynamic terms in cumulative sums.
+  if (tape.hasAttribute("export_recording_values")) {
+    auto portable = libertad::record_program_tape(
+      tape->program, Rcpp::as<std::vector<double>>(tape.attr("export_recording_values")),
+      tape->domain, tape->range, false);
+    portable->fun.optimize("no_conditional_skip");
+    return portable->fun.to_json();
+  }
   return tape->fun.to_json();
 }
 
@@ -185,8 +230,11 @@ SEXP libertad_tape_from_graph_json(
   if (values.size() != dynamic_names.size()) {
     Rcpp::stop("Cached dynamic values do not match the dynamic input names.");
   }
+  CppAD::cpp_graph graph;
+  CppAD::local::graph::json_parser(graph_json, graph);
+  validate_graph_nodes(graph);
   CppAD::ADFun<double> fun;
-  fun.from_json(graph_json);
+  fun.from_graph(graph);
   if (fun.Domain() != domain_names.size() || fun.Range() != range_names.size() ||
       fun.size_dyn_ind() != dynamic_names.size()) {
     Rcpp::stop("Cached CppAD graph dimensions do not match its metadata.");

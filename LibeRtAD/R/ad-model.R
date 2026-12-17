@@ -203,7 +203,7 @@ ADModel <- R6::R6Class(
       if (!length(semantic_probes)) {
         .ad_stop("The recorded graph is not semantically consistent with its source IR.")
       }
-      structure(list(
+      cache <- structure(list(
         version = 2L,
         cppad_version = ad_engine_info()$cppad_version,
         cppad_source_commit = ad_engine_info()$cppad_source_commit,
@@ -215,6 +215,8 @@ ADModel <- R6::R6Class(
         range = self$outputs,
         semantic_probes = semantic_probes
       ), class = "libertad_tape_cache")
+      if (.ad_uses_stable_math(self$ir)) cache$stable_expm1_log1p <- TRUE
+      cache
     },
 
     #' @description
@@ -326,6 +328,11 @@ ad_load_tape <- function(path) {
   .ad_load_tape_cache(readRDS(path))
 }
 
+.ad_uses_stable_math <- function(ir) {
+  ops <- vapply(ir$nodes, `[[`, integer(1L), "op")
+  any(ops %in% .ad_op[c("expm1", "log1p")])
+}
+
 .ad_load_tape_cache <- function(cache) {
   if (!inherits(cache, "libertad_tape_cache") ||
       !identical(cache$version, 2L)) {
@@ -339,6 +346,11 @@ ad_load_tape <- function(path) {
   if (!inherits(cache$ir, "libertad_ir") ||
       !identical(cache$ir$version, 1L)) {
     .ad_stop("The tape cache does not contain a supported source IR.")
+  }
+  # Probes at ordinary inputs cannot distinguish the old cancellation-prone
+  # graphs from a tape recorded with the dedicated small-argument operations.
+  if (.ad_uses_stable_math(cache$ir) && !isTRUE(cache$stable_expm1_log1p)) {
+    .ad_stop("This tape cache predates stable expm1/log1p evaluation. Record the tape again.")
   }
   domain <- as.character(cache$domain)
   dynamic <- as.character(cache$dynamic)

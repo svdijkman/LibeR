@@ -32,6 +32,12 @@ inline Scalar scalar_log(const Scalar& x) {
 }
 
 template <class Scalar>
+inline Scalar scalar_log1p(const Scalar& x) {
+  using std::log1p;
+  return log1p(x);
+}
+
+template <class Scalar>
 inline Scalar scalar_sqrt(const Scalar& x) {
   using std::sqrt;
   return sqrt(x);
@@ -89,6 +95,15 @@ inline CppAD::AD<double> choose_lt(
 }
 inline double choose_lt(double left, double right, double yes, double no) {
   return left < right ? yes : no;
+}
+
+template <class Scalar>
+inline Scalar scalar_expm1(const Scalar& x) {
+  // CppAD differentiates expm1 via 1 + expm1(x), which rounds to zero
+  // deep in the negative tail. Below -1 subtraction is well conditioned
+  // and retains exp(x) on the tape. Select the same formula on replay.
+  using std::expm1;
+  return choose_lt(x, Scalar(-1.0), scalar_exp(x) - Scalar(1.0), expm1(x));
 }
 
 template <class Scalar>
@@ -241,8 +256,8 @@ class NativeProgram {
         case Op::tan: values[i] = scalar_tan(values[n.a]); break;
         case Op::tanh: values[i] = scalar_tanh(values[n.a]); break;
         case Op::abs: values[i] = scalar_abs(values[n.a]); break;
-        case Op::expm1: values[i] = scalar_exp(values[n.a]) - Scalar(1.0); break;
-        case Op::log1p: values[i] = scalar_log(Scalar(1.0) + values[n.a]); break;
+        case Op::expm1: values[i] = scalar_expm1(values[n.a]); break;
+        case Op::log1p: values[i] = scalar_log1p(values[n.a]); break;
         case Op::min: values[i] = choose_lt(values[n.a], values[n.b], values[n.a], values[n.b]); break;
         case Op::max: values[i] = choose_gt(values[n.a], values[n.b], values[n.a], values[n.b]); break;
         case Op::cond_lt: values[i] = choose_lt(values[n.a], values[n.b], values[n.c], values[n.d]); break;

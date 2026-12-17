@@ -1,6 +1,6 @@
-# Fast process-level tests of the release qualification wrapper. Every child
-# step is a synthetic script: no LibeR namespace, model fit or compiler is used.
-# The real manifest/provenance helpers still fingerprint disposable fixtures.
+# Process-level tests of the release qualification wrapper. The reviewed
+# comparison uses the real driver with synthetic records. No LibeR namespace,
+# model fit or compiler is used.
 run_release_gate_checks <- function() {
   root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
   wrapper <- file.path(root, "tools", "release-qualification-check.R")
@@ -134,6 +134,105 @@ run_release_gate_checks <- function() {
   assert(any(grepl("qualification: PASS", result$output, fixed = TRUE)),
          "positive control reports pass", result)
   message("PASS: complete synthetic success control")
+
+  # Exercise the actual approval validator and the wrapper's independent
+  # replay, substituting only the expensive capture work.
+  make_review <- function(fixture, omit_report = FALSE) {
+    files <- file.path(fixture$root, "tools")
+    driver <- file.path(root, "tools", "refactor-extended-identity.R")
+    write_fixture(file.path(files, "refactor-extended-identity.R"), c(
+      "args <- commandArgs(trailingOnly = TRUE)",
+      "if ('--action=capture' %in% args) {",
+      "  stopifnot(!any(startsWith(args, '--approvals=')))",
+      "  target <- sub('^--output=', '', args[startsWith(args, '--output=')])",
+      "  stopifnot(file.copy(basename(target), target))",
+      "} else {",
+      if (omit_report) "  quit(status = 0L)" else paste0("  source(", deparse(driver), ")"),
+      "}"
+    ))
+    source(validation, local = TRUE)
+    known <- names(.liber_extended_expected_errors()$known_failure)[1L]
+    write_fixture(file.path(files, "refactor-extended-cases.R"), c(
+      ".liber_extended_cases <- function(root) {",
+      paste0("  ids <- c(", deparse(known), ", sprintf('synthetic/%03d', seq_len(188L)))"),
+      "  setNames(vector('list', length(ids)), ids)",
+      "}"
+    ))
+    source(file.path(files, "refactor-extended-cases.R"), local = TRUE)
+    ids <- names(.liber_extended_cases(fixture$root))
+    manifest <- .liber_extended_manifest(fixture$root, ids)
+    capture <- function(library, revision, failed) {
+      value <- .liber_extended_encode(1)
+      records <- setNames(lapply(ids, .liber_extended_record, status = "ok", value = value), ids)
+      if (failed) records[[known]] <- .liber_extended_record(known, "error", error = list(
+        class = "error", message = manifest$expected_errors$known_failure[[known]]))
+      events <- unlist(lapply(ids, function(id) list(
+        list(case = id, event = "started", at = "fixture"),
+        list(case = id, event = records[[id]]$status, at = "fixture"))), recursive = FALSE)
+      list(schema = .liber_extended_schema, manifest = manifest,
+           provenance = .liber_extended_provenance(library, revision), selected = ids,
+           records = records, events = events, active_case = NULL, integrity_failures = list())
+    }
+    b <- capture(fixture$base, "synthetic-base", TRUE)
+    h <- capture(fixture$candidate, "synthetic-candidate", FALSE)
+    saveRDS(b, file.path(fixture$root, "extended-base.rds"))
+    saveRDS(h, file.path(fixture$root, "extended-candidate.rds"))
+    evidence <- lapply(c("source-change", "regression-result"), function(kind) {
+      path <- paste0(kind, ".txt")
+      full <- file.path(fixture$root, path)
+      write_fixture(full, paste("Synthetic", kind))
+      list(kind = kind, path = path, sha256 = .liber_extended_file_hash(full))
+    })
+    path <- file.path(fixture$root, "review with spaces.json")
+    jsonlite::write_json(list(
+      schema = 1L, approval_id = "SYNTHETIC", approved_by = "Wrapper fixture",
+      approved_at = "2026-12-13T00:00:00Z", rationale = "Test approved comparison.",
+      manifest_sha256 = .liber_extended_hash(manifest),
+      baseline_build_sha256 = .liber_extended_hash(b$provenance),
+      candidate_build_sha256 = .liber_extended_hash(h$provenance),
+      transitions = list(list(case = known, from = "known-failure", to = "success",
+        baseline_record_sha256 = b$records[[known]]$sha256,
+        candidate_record_sha256 = h$records[[known]]$sha256, issue_id = "TEST",
+        rationale = "Synthetic transition.", evidence = evidence))), path, auto_unbox = TRUE)
+    paste0("--approvals=", path)
+  }
+  fixture <- make_fixture("review")
+  option <- make_review(fixture)
+  result <- run_wrapper(fixture, c(option, "--plan=true"))
+  assert(result$status == 0L && !dir.exists(fixture$evidence), "approved plan writes nothing", result)
+  assert(sum(grepl("--approvals=", result$output, fixed = TRUE)) == 1L &&
+         any(grepl("^extended_qualification: .*--approvals=", result$output)), "approval only on comparison")
+  result <- run_wrapper(fixture, option)
+  assert(result$status == 0L, "reviewed correction passes", result)
+  report <- readRDS(file.path(fixture$evidence, "extended-reviewed.rds"))
+  inputs <- readRDS(file.path(fixture$evidence, "build-inputs.rds"))
+  assert(identical(inputs$approval, report$approval_source), "approval source pinned")
+  assert(!report$preservation_pass && report$qualification_pass &&
+         sum(report$cases$approved_transition) == 1L, "review cannot change strict preservation")
+  fixture$evidence <- file.path(fixture$root, "strict")
+  result <- run_wrapper(fixture)
+  assert(result$status == 1L, "same correction blocked without approval", result)
+  fixture$evidence <- file.path(fixture$root, "earlier-failure")
+  write_fixture(file.path(fixture$root, "tools", "refactor-bit-identity.R"), "quit(status=7L)")
+  result <- run_wrapper(fixture, option)
+  assert(result$status == 1L && result$steps$extended_qualification$exit_status == 0L,
+         "approved comparison cannot override a failed original gate", result)
+  fixture$evidence <- file.path(fixture$root, "changed")
+  write_fixture(file.path(fixture$root, "tools", "refactor-gate-check.R"),
+                "writeLines('null', 'review with spaces.json')")
+  result <- run_wrapper(fixture, option)
+  assert(result$status == 1L && length(result$steps) == 1L &&
+         grepl("Approval document changed", result$steps[[1L]]$error), "approval mutation blocks", result)
+  fixture$evidence <- file.path(fixture$root, "null")
+  result <- run_wrapper(fixture, option)
+  assert(result$status != 0L && !dir.exists(fixture$evidence), "null approval rejected before capture", result)
+  fixture <- make_fixture("missing-report")
+  option <- make_review(fixture, omit_report = TRUE)
+  result <- run_wrapper(fixture, option)
+  assert(result$status == 1L && result$steps$extended_qualification$exit_status == 1L &&
+         !is.null(result$steps$extended_qualification$error),
+         "zero child exit without the reviewed report is rejected", result)
+  message("PASS: separately reviewed correction and strict controls")
 
   fixture <- make_fixture("timeout")
   write_fixture(file.path(fixture$root, "tools", "refactor-bit-identity.R"), c(

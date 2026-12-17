@@ -390,13 +390,94 @@
   paste0(path, if (is.raw(a)) ": bytes differ" else ": values/attributes differ")
 }
 
-.liber_extended_compare <- function(base, candidate, manifest) {
+# An approval is reviewed evidence about one exact defect correction, never a
+# tolerance, wildcard, baseline rewrite, or permission to ignore a new crash.
+.liber_extended_validate_approvals <- function(approval, base, candidate, manifest, root = getwd()) {
+  fail <- function(message) stop("Invalid defect-transition approval: ", message, call. = FALSE)
+  text_scalar <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(trimws(x))
+  hash_scalar <- function(x) text_scalar(x) && grepl("^[0-9a-f]{64}$", x)
+  fields <- c("schema", "approval_id", "approved_by", "approved_at", "rationale",
+              "manifest_sha256", "baseline_build_sha256", "candidate_build_sha256", "transitions")
+  if (!is.list(approval) || !setequal(names(approval), fields) || anyDuplicated(names(approval))) fail("document fields.")
+  if (!is.numeric(approval$schema) || length(approval$schema) != 1L || is.na(approval$schema) || approval$schema != 1) fail("schema must be 1.")
+  for (field in c("approval_id", "approved_by", "approved_at", "rationale")) {
+    if (!text_scalar(approval[[field]])) fail(paste("missing", field))
+  }
+  utc <- "%Y-%m-%dT%H:%M:%SZ"
+  instant <- strptime(approval$approved_at, utc, tz = "UTC")
+  if (is.na(instant) || !identical(format(instant, utc, tz = "UTC"), approval$approved_at)) {
+    fail("approved_at must be a valid UTC timestamp with ISO-8601 seconds.")
+  }
+  expected <- list(manifest_sha256 = .liber_extended_hash(manifest),
+                   baseline_build_sha256 = .liber_extended_hash(base$provenance),
+                   candidate_build_sha256 = .liber_extended_hash(candidate$provenance))
+  for (field in names(expected)) {
+    if (!hash_scalar(approval[[field]]) || !identical(approval[[field]], expected[[field]])) fail(paste(field, "does not identify these exact inputs."))
+  }
+  code_artifacts <- function(capture) lapply(capture$provenance$packages, function(package) {
+    package$artifacts[grepl("^(R|libs)/", names(package$artifacts))]
+  })
+  before <- code_artifacts(base); after <- code_artifacts(candidate)
+  if (!all(lengths(before) > 0L) || !all(lengths(after) > 0L) || identical(before, after)) {
+    fail("installed code artifacts must differ; a renamed library, version-only bump or retry of the same build cannot authorize a defect transition.")
+  }
+  if (length(base$integrity_failures) || length(candidate$integrity_failures)) fail("input-integrity failures cannot be approved.")
+  transitions <- approval$transitions
+  if (!is.list(transitions) || !length(transitions)) fail("at least one explicit transition is required.")
+  approved <- character()
+  evidence_files <- list()
+  for (transition in transitions) {
+    fields <- c("case", "from", "to", "baseline_record_sha256", "candidate_record_sha256",
+                "issue_id", "rationale", "evidence")
+    if (!is.list(transition) || !setequal(names(transition), fields) || anyDuplicated(names(transition))) fail("transition fields.")
+    name <- transition$case
+    if (!text_scalar(name) || !name %in% base$selected || name %in% approved) fail("unknown or duplicate transition case.")
+    b <- base$records[[name]]; h <- candidate$records[[name]]
+    from <- .liber_extended_case_policy(name, b, manifest)
+    to <- .liber_extended_case_policy(name, h, manifest)
+    if (!from %in% c("known-failure", "process-failure") || !identical(transition$from, from) ||
+        !identical(transition$to, "success") || !identical(to, "success")) {
+      fail(paste(name, "must be an explicit known-failure/process-failure to successful-output correction; other transitions are not approvable."))
+    }
+    if (!identical(transition$baseline_record_sha256, b$sha256) ||
+        !identical(transition$candidate_record_sha256, h$sha256)) fail(paste(name, "record hashes differ."))
+    for (field in c("issue_id", "rationale")) if (!text_scalar(transition[[field]])) fail(paste(name, "missing", field))
+    evidence <- transition$evidence
+    if (!is.list(evidence) || length(evidence) < 2L) fail(paste(name, "requires source-change and regression-result evidence."))
+    kinds <- paths <- character()
+    for (item in evidence) {
+      if (!is.list(item) || !setequal(names(item), c("kind", "path", "sha256")) || anyDuplicated(names(item)) ||
+          !text_scalar(item$kind) || !item$kind %in% c("source-change", "regression-result", "historical-failure") ||
+          !text_scalar(item$path) || !hash_scalar(item$sha256)) fail(paste(name, "evidence fields."))
+      path <- item$path
+      if (!grepl("^(/|[A-Za-z]:[/\\\\]|\\\\\\\\)", path)) path <- file.path(root, path)
+      path <- normalizePath(path, winslash = "/", mustWork = FALSE)
+      if (!file.exists(path) || dir.exists(path) || is.na(file.info(path)$size) || file.info(path)$size < 1 ||
+          !identical(.liber_extended_file_hash(path), item$sha256)) fail(paste(name, "evidence file missing, empty or changed:", item$path))
+      evidence_files[[path]] <- item$sha256
+      kinds <- c(kinds, item$kind)
+      paths <- c(paths, path)
+    }
+    if (!all(c("source-change", "regression-result") %in% kinds)) fail(paste(name, "requires both source-change and regression-result evidence."))
+    if (length(intersect(paths[kinds == "source-change"], paths[kinds == "regression-result"]))) {
+      fail(paste(name, "source-change and regression-result evidence must be distinct files."))
+    }
+    approved <- c(approved, name)
+  }
+  list(approval_id = approval$approval_id, approved_by = approval$approved_by,
+       approved_at = approval$approved_at, sha256 = .liber_extended_hash(approval),
+       cases = approved, evidence_files = evidence_files)
+}
+
+.liber_extended_compare <- function(base, candidate, manifest, approvals = NULL, root = getwd()) {
   .liber_extended_validate(base, manifest)
   .liber_extended_validate(candidate, manifest)
   if (!identical(base$selected, candidate$selected)) stop("Selected manifests differ.", call. = FALSE)
   if (!identical(base$provenance$environment, candidate$provenance$environment)) {
     stop("Fixed-toolchain execution environments differ; capture under the same R/RNG/BLAS/thread settings.", call. = FALSE)
   }
+  approval <- if (is.null(approvals)) NULL else
+    .liber_extended_validate_approvals(approvals, base, candidate, manifest, root)
   rows <- lapply(base$selected, function(name) {
     b <- base$records[[name]]; h <- candidate$records[[name]]
     bp <- .liber_extended_case_policy(name, b, manifest)
@@ -406,11 +487,13 @@
       identical(b$error, h$error) && identical(b$warnings, h$warnings) &&
       identical(b$qualification_issues, h$qualification_issues) && identical(b$process, h$process)
     preserved <- equal && bp %in% admissible && hp %in% admissible
+    approved <- name %in% approval$cases
     detail <- if (equal) "" else .liber_extended_first_difference(
       b[c("status", "value", "error", "warnings", "qualification_issues", "process")],
       h[c("status", "value", "error", "warnings", "qualification_issues", "process")])
     data.frame(case = name, baseline = bp, candidate = hp, preserved = preserved,
-               qualified = preserved && hp %in% c("success", "expected-rejection"),
+               approved_transition = approved,
+               qualified = (preserved || approved) && hp %in% c("success", "expected-rejection"),
                numeric_leaves = if (h$status == "ok") h$value$numeric_leaves else 0L,
                detail = detail,
                stringsAsFactors = FALSE)
@@ -419,6 +502,9 @@
   full <- identical(base$selected, manifest$cases)
   integrity <- !length(base$integrity_failures) && !length(candidate$integrity_failures)
   list(preservation_pass = integrity && all(table$preserved),
+       comparison_pass = integrity && all(table$preserved | table$approved_transition),
        qualification_pass = integrity && full && all(table$qualified),
-       input_integrity_pass = integrity, full_matrix = full, cases = table)
+       input_integrity_pass = integrity, full_matrix = full,
+       qualification_basis = if (is.null(approval)) "strict-preservation" else "reviewed-defect-transitions",
+       transition_approval = approval, cases = table)
 }

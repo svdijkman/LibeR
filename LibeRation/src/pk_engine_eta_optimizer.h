@@ -343,9 +343,10 @@ EtaModeResult objective_eta_mode_native(
     if ((iteration + 1) % 20 == 0 && interrupt) interrupt();
   }
 
-  // With trial retaping a rejected point may have replaced the entire tape.
-  // Restore the accepted branch before handing it back to the caller.
-  if (convergence == 52 && retape_recovery) {
+  // A rejected trial leaves Forward(0) at the trial ETA even on a fixed
+  // tape. Restore the accepted point before the relaxed gradient test can
+  // change status 52 to success. The Hessian below reuses this sweep.
+  if (convergence == 52 && (exact_hessian || retape_recovery)) {
     if (!evaluate(point, false, false).finite) {
       throw std::domain_error("Cannot restore the accepted conditional objective.");
     }

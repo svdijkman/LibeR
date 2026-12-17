@@ -228,4 +228,149 @@ process_checks <- function() {
   check(is.na(.liber_extended_process_info()$exit_status))
 }
 process_checks()
+
+# Explicit defect approvals never change strict preservation. They bind exact
+# records/builds/evidence and cannot waive new failures or changed successes.
+approval_checks <- function() {
+  scratch <- tempfile("liber-transition-approval-")
+  dir.create(scratch)
+  on.exit(unlink(scratch, recursive = TRUE), add = TRUE)
+  patch <- file.path(scratch, "source-change.patch")
+  regression <- file.path(scratch, "regression-result.log")
+  writeLines("Synthetic source-change evidence for verifier tests only.", patch)
+  writeLines("Synthetic regression result for verifier tests only.", regression)
+  evidence <- list(
+    list(kind = "source-change", path = patch, sha256 = .liber_extended_file_hash(patch)),
+    list(kind = "regression-result", path = regression, sha256 = .liber_extended_file_hash(regression)))
+  b <- baseline; h <- resolved
+  for (package in c("LibeRtAD", "LibeRation")) {
+    b$provenance$packages[[package]]$artifacts[["R/synthetic.rdb"]] <- .liber_extended_hash("before code")
+  }
+  h$provenance <- b$provenance
+  h$provenance$revision_label <- "changed-build"
+  h$provenance$packages$LibeRation$artifacts[["R/synthetic.rdb"]] <- .liber_extended_hash("after code")
+  make_approval <- function(base = b, candidate = h, case_names = names(manifest$expected_errors$known_failure)) {
+    list(schema = 1L, approval_id = "SYNTHETIC-ONLY", approved_by = "Verifier fixture",
+         approved_at = "2026-12-11T00:00:00Z", rationale = "Exercise the explicit defect-transition contract.",
+         manifest_sha256 = .liber_extended_hash(manifest),
+         baseline_build_sha256 = .liber_extended_hash(base$provenance),
+         candidate_build_sha256 = .liber_extended_hash(candidate$provenance),
+         transitions = lapply(case_names, function(name) list(
+           case = name, from = .liber_extended_case_policy(name, base$records[[name]], manifest), to = "success",
+           baseline_record_sha256 = base$records[[name]]$sha256,
+           candidate_record_sha256 = candidate$records[[name]]$sha256,
+           issue_id = "SYNTHETIC-DEFECT", rationale = "Synthetic reviewed correction.", evidence = evidence)))
+  }
+  approval <- make_approval()
+  compare <- function(base = b, candidate = h, document = approval) .liber_extended_compare(base, candidate, manifest, document)
+  result <- compare()
+  check(!result$preservation_pass)
+  check(result$comparison_pass)
+  check(result$qualification_pass)
+  check(identical(result$qualification_basis, "reviewed-defect-transitions"))
+  check(sum(result$cases$approved_transition) == 6L)
+  check(identical(result$transition_approval$sha256, .liber_extended_hash(approval)))
+  check(!.liber_extended_compare(b, h, manifest)$comparison_pass)
+  check(!.liber_extended_compare(b, h, manifest)$qualification_pass)
+  invalid <- function(document, base = b, candidate = h) check(rejected(compare(base, candidate, document)))
+  a <- approval; a$approved_by <- " "; invalid(a)
+  a <- approval; a$approved_at <- "unknown"; invalid(a)
+  a <- approval; a$approved_at <- "2026-02-30T10:00:00Z"; invalid(a)
+  a <- approval; a$schema <- 9L; invalid(a)
+  a <- approval; a$allow_all <- TRUE; invalid(a)
+  a <- approval; a$transitions <- list(); invalid(a)
+  a <- approval; a$transitions <- c(a$transitions, a$transitions[1L]); invalid(a)
+  for (field in c("manifest_sha256", "baseline_build_sha256", "candidate_build_sha256")) {
+    a <- approval; a[[field]] <- .liber_extended_hash("different"); invalid(a)
+  }
+  for (field in c("baseline_record_sha256", "candidate_record_sha256")) {
+    a <- approval; a$transitions[[1L]][[field]] <- .liber_extended_hash("different"); invalid(a)
+  }
+  a <- approval; a$transitions[[1L]]$case <- "scenario/*"; invalid(a)
+  a <- approval; a$transitions[[1L]]$from <- "unexpected-error"; invalid(a)
+  a <- approval; a$transitions[[1L]]$to <- "known-failure"; invalid(a)
+  a <- approval; a$transitions[[1L]]$issue_id <- ""; invalid(a)
+  a <- approval; a$transitions[[1L]]$evidence <- evidence[1L]; invalid(a)
+  a <- approval; a$transitions[[1L]]$evidence[[2L]]$kind <- "source-change"; invalid(a)
+  a <- approval; a$transitions[[1L]]$evidence[[2L]]$path <- patch
+  a$transitions[[1L]]$evidence[[2L]]$sha256 <- evidence[[1L]]$sha256; invalid(a)
+  writeLines("modified evidence", regression); invalid(approval)
+  writeLines("Synthetic regression result for verifier tests only.", regression)
+  check(compare()$qualification_pass)
+  unlink(regression); invalid(approval)
+  writeLines("Synthetic regression result for verifier tests only.", regression)
+
+  # A changed successful output is not pre-authorized by unrelated bug fixes.
+  changed <- mutate_record(h, name, .liber_extended_record(name, "ok", encode(c(99, -0, NA_real_))))
+  check(!compare(candidate = changed)$comparison_pass)
+  a <- make_approval(b, changed, c(names(manifest$expected_errors$known_failure), name)); invalid(a, candidate = changed)
+  compat <- names(manifest$expected_errors$compatibility)[[1L]]
+  changed <- mutate_record(h, compat, record(compat))
+  a <- make_approval(b, changed, c(names(manifest$expected_errors$known_failure), compat)); invalid(a, candidate = changed)
+  known <- names(manifest$expected_errors$known_failure)[[1L]]
+  changed <- mutate_record(h, known, b$records[[known]])
+  invalid(make_approval(b, changed), candidate = changed)
+  changed <- mutate_record(h, name, record(name, "process_failure", "new native exit"))
+  check(!compare(candidate = changed)$qualification_pass)
+
+  # Renaming a library/revision or changing DESCRIPTION does not prove a fix.
+  same_code <- h; same_code$provenance$packages <- b$provenance$packages
+  invalid(make_approval(b, same_code), candidate = same_code)
+  same_code$provenance$packages$LibeRation$artifacts[["DESCRIPTION"]] <- .liber_extended_hash("new version only")
+  invalid(make_approval(b, same_code), candidate = same_code)
+  failed_inputs <- .liber_extended_poison(h, "capture-complete", simpleError("changed inputs"))
+  invalid(make_approval(b, failed_inputs), candidate = failed_inputs)
+
+  # A documented crash-to-success correction requires a changed code build.
+  crashed <- mutate_record(b, name, record(name, "process_failure", "historical native exit"))
+  original_crash <- crashed$records[[name]]
+  a <- make_approval(crashed, h, c(names(manifest$expected_errors$known_failure), name))
+  result <- compare(crashed, h, a)
+  check(result$qualification_pass)
+  check(!result$preservation_pass)
+  check(identical(crashed$records[[name]], original_crash))
+  partial <- function(x) {
+    x$selected <- known; x$records <- x$records[known]
+    x$events <- Filter(function(e) e$case == known, x$events); x
+  }
+  pb <- partial(b); ph <- partial(h)
+  result <- .liber_extended_compare(pb, ph, manifest, make_approval(pb, ph, known))
+  check(result$comparison_pass)
+  check(!result$qualification_pass)
+
+  # Exercise the actual command-line verdicts against synthetic captures; no
+  # LibeR namespaces or fits run in these bounded comparison subprocesses.
+  base_file <- file.path(scratch, "baseline.rds")
+  candidate_file <- file.path(scratch, "candidate.rds")
+  approval_file <- file.path(scratch, "approval.json")
+  report_file <- file.path(scratch, "comparison.rds")
+  saveRDS(b, base_file, version = 3L); saveRDS(h, candidate_file, version = 3L)
+  jsonlite::write_json(approval, approval_file, auto_unbox = TRUE, pretty = TRUE)
+  before <- vapply(c(base_file, candidate_file), .liber_extended_file_hash, character(1))
+  command <- function(extra) processx::run(file.path(R.home("bin"), "Rscript"),
+    c("--vanilla", file.path(root, "tools", "refactor-extended-identity.R"),
+      "--action=compare", paste0("--root=", root), paste0("--baseline=", base_file),
+      paste0("--candidate=", candidate_file), extra),
+    error_on_status = FALSE, timeout = 20000)
+  cli <- command("--check=qualification")
+  check(cli$status == 1L)
+  cli <- command(c("--check=preservation", paste0("--approvals=", approval_file)))
+  check(cli$status == 1L)
+  cli <- command(c("--check=qualification", paste0("--approvals=", approval_file), paste0("--report=", report_file)))
+  check(cli$status == 0L)
+  report <- readRDS(report_file)
+  check(!report$preservation_pass && report$qualification_pass)
+  check(identical(report$approval_source$sha256, .liber_extended_file_hash(approval_file)))
+  for (path in c(base_file, candidate_file, report_file, approval_file, patch, regression)) {
+    cli <- command(c("--check=qualification", paste0("--approvals=", approval_file), paste0("--report=", path)))
+    check(cli$status != 0L && grepl("new comparison report", cli$stderr, fixed = TRUE))
+  }
+  # A file containing JSON null decodes to R NULL. Supplying it explicitly
+  # must fail even for an otherwise strictly passing comparison.
+  writeLines("null", approval_file)
+  cli <- command(paste0("--approvals=", approval_file))
+  check(cli$status != 0L && grepl("null document", cli$stderr, fixed = TRUE))
+  check(identical(before, vapply(c(base_file, candidate_file), .liber_extended_file_hash, character(1))))
+}
+approval_checks()
 message("Extended numerical gate verifier checks passed: ", checks, " assertions; no fits executed.")

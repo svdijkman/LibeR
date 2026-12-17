@@ -9,7 +9,11 @@ test_that("real browser preserves full-page layout and modal reachability", {
     load_timeout = 120000, seed = 20260722
   )
   on.exit(driver$stop(), add = TRUE)
-  driver$wait_for_idle()
+  # Periodic server work can keep Shiny busy while the page is interactive.
+  driver$wait_for_js(
+    "!!document.querySelector(\"button[title='Create a new project']\")",
+    timeout = 15000
+  )
   expect_identical(driver$get_js("document.title"), "LibeRation")
   expect_true(driver$get_js("!!document.querySelector('.liberation-app-root')"))
   expect_false(driver$get_js(
@@ -20,16 +24,19 @@ test_that("real browser preserves full-page layout and modal reachability", {
     "Array.from(document.querySelectorAll('button'))",
     ".find(x => x.title === 'Create a new project').click()"
   ))
-  Sys.sleep(0.25)
-  expect_true(driver$get_js(
-    "Array.from(document.querySelectorAll('.lw-modal-header strong')).some(x => x.textContent === 'New project')"
-  ))
+  opened <- paste0(
+    "Array.from(document.querySelectorAll('.lw-modal-header strong'))",
+    ".some(x => x.textContent === 'New project')"
+  )
+  driver$wait_for_js(opened, timeout = 15000)
+  expect_true(driver$get_js(opened))
   expect_true(driver$get_js(paste(
     "(() => { const modal=document.querySelector('.lw-modal');",
     "if(!modal) return false; const r=modal.getBoundingClientRect();",
     "return r.top >= 0 && r.bottom <= window.innerHeight + 1; })()"
   )))
   driver$run_js("document.querySelector('.lw-modal-close').click()")
+  driver$wait_for_js("!document.querySelector('.lw-modal')", timeout = 15000)
 
   expect_true(driver$get_js(paste(
     "(() => { const panel=document.querySelector('.lw-page-host');",

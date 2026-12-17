@@ -179,8 +179,16 @@ covariance <- nm_cov_step(
 Available estimators include objective Hessian (`R`), subject-score OPG (`S`),
 and robust sandwich covariance. `auto` prefers reliable objective curvature
 and falls back when conditioning or positive definiteness is unsatisfactory.
-GQ reuses its fitted rule for covariance; IMP and SAEM can use a separate
-marginal-information integration budget.
+IMP and SAEM can use a separate marginal-information integration budget.
+GQ starts with its fitted rule. If the information matrix has a materially
+negative eigenvalue, tensor GQ tries finer covariance grids within the
+original point limit. The fit stays fixed. Two successive stable grids must
+agree on the information and covariance matrices. Inspect
+`covariance$marginal_information$refinement` for the orders and changes.
+If the check fails, explicit Hessian and sandwich requests fail. Automatic
+selection can use a stable subject-score matrix and records the reason in
+`covariance$bread_fallback`. Smolyak rules retain their fitted level.
+Positive information alone does not establish integration accuracy.
 
 Inspect at least convergence status, gradients, eigenvalues, condition number,
 fallback method, standard errors, and relative standard errors before using

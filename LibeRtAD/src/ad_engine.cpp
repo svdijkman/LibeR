@@ -418,10 +418,29 @@ NormalQuadratureRule standard_normal_gauss_hermite(int order) {
   if (decomposition.info != Eigen::Success) {
     Rcpp::stop("Unable to construct the Gauss-Hermite rule.");
   }
-  return NormalQuadratureRule{
-    decomposition.values,
-    decomposition.vectors.row(0).array().square().matrix()
-  };
+  Eigen::VectorXd weights = decomposition.vectors.row(0).array().square();
+  if (weights.minCoeff() < std::numeric_limits<double>::epsilon()) {
+    // Eigenvectors are accurate in norm, but their smallest first components
+    // can lose all relative accuracy. For such rules compute the Christoffel
+    // weights 1 / sum_{k=0}^{order-1} p_k(x)^2 at the same eigenvalues.
+    // The orthonormal Hermite recurrence is bounded for orders up to 50.
+    for (int node = 0; node < order; ++node) {
+      const long double x = decomposition.values[node];
+      long double previous = 0.0L;
+      long double current = 1.0L;
+      long double sum = 1.0L;
+      for (int k = 1; k < order; ++k) {
+        const long double next =
+          (x * current - std::sqrt(static_cast<long double>(k - 1)) * previous) /
+          std::sqrt(static_cast<long double>(k));
+        sum += next * next;
+        previous = current;
+        current = next;
+      }
+      weights[node] = static_cast<double>(1.0L / sum);
+    }
+  }
+  return NormalQuadratureRule{decomposition.values, std::move(weights)};
 }
 
 long double binomial_coefficient(int n, int k) {

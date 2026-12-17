@@ -11,6 +11,9 @@ test_that("LibeRator renders an isolated teaching session in a real browser", {
   )
   on.exit(driver$stop(), add = TRUE)
   driver$wait_for_idle()
+  # Initial Shiny idle can precede rendering the teaching session.
+  driver$wait_for_js("document.body.innerText.includes('Teaching patient')",
+                     timeout = 15000)
   expect_identical(driver$get_js("document.title"), "LibeRator")
   expect_match(driver$get_js("document.body.innerText"), "Teaching patient")
   expect_false(driver$get_js(

@@ -1,3 +1,9 @@
+# LibeRtAD development version
+
+- Computes Gauss-Hermite weights from orthonormal polynomials when a rule
+  has weights below machine precision. This restores high-order normal
+  moments and the relative accuracy of the smallest weights.
+
 # LibeRtAD 0.8.2
 
 - Introduces an R-independent `ProgramIR` value representation in the

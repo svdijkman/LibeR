@@ -1,5 +1,14 @@
 # LibeRation development version
 
+- Checks materially negative GQ information before computing standard errors.
+  Tensor quadrature can refine the covariance grid within the original point
+  limit, keeping the fit fixed. The result records the orders and agreement.
+- Enforces the weighted ODE tape limit across subjects when support sizes
+  change. Unused tapes stay cached only while the configured limit permits.
+- Computes the exact conditional Hessian at the returned ETA after a rejected
+  line search. Previously the last trial could supply the curvature even for
+  a mode that passed the relaxed gradient test. This can change adaptive
+  quadrature, importance sampling and other estimates that use these modes.
 - Keeps the native L-BFGS state alive across fixed and weighted M-steps,
   fixing an access violation during optimised ADVAN13 importance sampling.
   Expired optimiser pointers now raise an R error.

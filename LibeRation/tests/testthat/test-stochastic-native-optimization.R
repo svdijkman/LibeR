@@ -630,7 +630,7 @@ test_that("optimized IMP native M-step supports MU referencing", {
   expect_null(native$fallback_reason)
 })
 
-test_that("weighted ODE objectives retape on the native IMP path", {
+.weighted_ode_fixture <- function() {
   model <- nm_model(
     INPUT = c("ID", "TIME", "EVID", "AMT", "DV", "MDV"),
     ADVAN = 6, DOSECMP = 1, OBSCMP = 1,
@@ -650,6 +650,13 @@ test_that("weighted ODE objectives retape on the native IMP path", {
   )
   data <- rbind(transform(subject, ID = 1L), transform(subject, ID = 2L))
   data <- data[, c("ID", setdiff(names(data), "ID"))]
+  list(model = model, data = data)
+}
+
+test_that("weighted ODE objectives retape on the native IMP path", {
+  fixture <- .weighted_ode_fixture()
+  model <- fixture$model
+  data <- fixture$data
   context <- .nm_estimation_context(model, data, n_cores = 2L, method = "IMP")
   native <- .nm_weighted_eta_context(
     context, reduced_population_tape = FALSE
@@ -673,6 +680,53 @@ test_that("weighted ODE objectives retape on the native IMP path", {
   )
   expect_gt(fit$diagnostics$native_weighted_mstep$attempts, 0L)
   expect_gt(fit$diagnostics$native_weighted_mstep$successes, 0L)
+})
+
+test_that("the weighted ODE tape limit includes inactive cached slots", {
+  fixture <- .weighted_ode_fixture()
+  model <- fixture$model
+  previous <- options(LibeRation.ode_weighted_tape_limit = 4L)
+  on.exit(options(previous), add = TRUE)
+  evaluate <- function(pointer, counts) {
+    grids <- lapply(counts, function(n) matrix(c(0.01, -0.02, 0.03)[seq_len(n)], ncol = 1L))
+    weights <- lapply(counts, function(n) rep(1 / n, n))
+    .liberation_weighted_eta_context_set(pointer, grids, weights)
+    .liberation_weighted_eta_context_eval(
+      pointer, model$THETAS$Value, model$SIGMAS$Value, model$OMEGAS$Value
+    )[c("value", "gradient")]
+  }
+  for (threads in 1:2) {
+    context <- .nm_estimation_context(model, fixture$data, n_cores = threads, method = "IMP")
+    native <- .nm_weighted_eta_context(context)
+    installed <- function() {
+      info <- .liberation_weighted_eta_context_telemetry(native)
+      expect_identical(info$native_subject_threads, threads)
+      # First use of a slot records a tape. Replacing one on a path change
+      # increments both counters and does not consume another slot.
+      info$tape_records - info$tape_retapes
+    }
+    left <- evaluate(native, c(3, 1))
+    expect_equal(installed(), 4)
+    expect_error(evaluate(native, c(3, 2)), "retained-tape limit")
+    evaluate(native, c(1, 1))
+    expect_identical(evaluate(native, c(3, 1)), left)
+    expect_equal(installed(), 4) # spare capacity can cache both slots
+    right <- evaluate(native, c(1, 3))
+    expect_identical(right, evaluate(.nm_weighted_eta_context(context), c(1, 3)))
+    expect_equal(installed(), 6)
+    invisible(gc())
+    expect_identical(evaluate(native, c(3, 1)), left)
+    expect_equal(installed(), 8) # the two evicted slots must be recorded again
+    expect_identical(evaluate(native, c(1, 3)), right)
+    expect_equal(installed(), 10)
+    # With three active slots there is room for exactly one cached tape.
+    evaluate(native, c(2, 1))
+    expect_equal(installed(), 11)
+    evaluate(native, c(1, 2))
+    expect_equal(installed(), 11)
+    expect_identical(evaluate(native, c(1, 3)), right)
+    expect_equal(installed(), 12)
+  }
 })
 
 test_that("optimized randomized QMC importance draws are seeded and finite", {

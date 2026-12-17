@@ -67,6 +67,71 @@ static std::unique_ptr<liberation::ObjectiveTape> retaping_quadratic(
   return tape;
 }
 
+static void check_rejected_eta_trial_hessian() {
+  // Smooth, strictly convex f(x) = 2^-75 (z^4 + z^2 - z), z = 2^53 x.
+  // At zero the descent direction is 2^-22. Even after 31 halvings
+  // z = 1, so every trial has f(x) > f(0). No branch change or retape.
+  using AD = CppAD::AD<double>;
+  const double start = 0.0;
+  liberation::ObjectiveTape tape;
+  std::vector<AD> x{start}, y(1);
+  CppAD::Independent(x);
+  libertad::RecordingGuard<double> recording;
+  const AD z = 0x1p53 * x[0];
+  const AD square = z * z;
+  y[0] = 0x1p-75 * (square * square + square - z);
+  tape.fun.Dependent(x, y);
+  recording.release();
+  tape.domain_names = {"ETA_1"};
+
+  // The relaxed gradient check can promote a failed line search to
+  // convergence. Both outcomes must report curvature at the returned ETA.
+  for (const double tolerance : {1e-8, 1e-7}) {
+    const auto mode = liberation::objective_eta_mode_native(
+      tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+      50, tolerance, true);
+    require(mode.convergence == (tolerance == 1e-8 ? 52 : 0) &&
+            mode.par[0] == start && mode.value == 0.0 &&
+            mode.gradient[0] == -0x1p-22 && mode.evaluations > 1,
+            "Expected a rejected ETA line search with the initial point retained.");
+    // f''(x) = 2^31 (12 z^2 + 2), so f''(2^-53) = 7 f''(0).
+    require(mode.hessian(0, 0) == 0x1p32,
+            "Exact ETA Hessian must describe the returned ETA after a rejected trial.");
+    const auto no_curvature = liberation::objective_eta_mode_native(
+      tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+      50, tolerance, false);
+    require(no_curvature.hessian.size() == 0 &&
+            no_curvature.value == mode.value && no_curvature.par[0] == mode.par[0] &&
+            no_curvature.convergence == mode.convergence &&
+            no_curvature.evaluations + 1 == mode.evaluations &&
+            no_curvature.gradient_evaluations == mode.gradient_evaluations,
+            "Only the exact Hessian needs a recovery sweep on a fixed tape.");
+  }
+}
+
+static void check_nonfinite_eta_trial_gradient() {
+  // f(x) = 2 sqrt(1 - x) + x^2. The first trial at x = 1 satisfies
+  // Armijo, but its gradient is singular and the optimizer keeps x = 0.
+  using AD = CppAD::AD<double>;
+  const double start = 0.0;
+  liberation::ObjectiveTape tape;
+  std::vector<AD> x{start}, y(1);
+  CppAD::Independent(x);
+  libertad::RecordingGuard<double> recording;
+  y[0] = 2.0 * CppAD::sqrt(1.0 - x[0]) + x[0] * x[0];
+  tape.fun.Dependent(x, y);
+  recording.release();
+  tape.domain_names = {"ETA_1"};
+  const auto mode = liberation::objective_eta_mode_native(
+    tape, {start}, {0}, liberation::ConstVectorView<double>(&start, 1),
+    50, 1e-7, true);
+  require(mode.convergence == 52 && mode.iterations == 0 &&
+          mode.evaluations == 3 && mode.gradient_evaluations == 2 &&
+          mode.par[0] == start && mode.value == 2.0 &&
+          mode.gradient[0] == -1.0 && mode.hessian(0, 0) == 1.5,
+          "Singular trial gradient left curvature at the discarded trial.");
+}
+
 static void check_eta_retaping_recovery() {
   const double start = 0.0;
   {
@@ -237,6 +302,8 @@ static void check_eta_retaping_recovery() {
 }
 
 int main() {
+  check_rejected_eta_trial_hessian();
+  check_nonfinite_eta_trial_gradient();
   check_eta_retaping_recovery();
   static_assert(!std::is_default_constructible<liberation::ModelEngine>::value,
                 "Compiled model configuration requires the validating adapter.");

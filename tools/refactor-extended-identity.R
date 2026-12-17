@@ -2,7 +2,7 @@
 # native crash is recorded, never converted into an acceptable numerical error.
 args <- commandArgs(trailingOnly = TRUE)
 keys <- c("action", "root", "library", "revision", "output", "baseline",
-          "candidate", "check", "cases", "timeout", "report")
+          "candidate", "check", "cases", "timeout", "report", "approvals")
 parsed <- list()
 for (arg in args) {
   if (!grepl("^--[^=]+=", arg)) stop("Arguments must use --name=value.", call. = FALSE)
@@ -22,6 +22,9 @@ source(file.path(root, "tools", "refactor-extended-cases.R"))
 case_functions <- .liber_extended_cases(root)
 manifest <- .liber_extended_manifest(root, names(case_functions))
 action <- match.arg(option("action", "compare"), c("capture", "compare", "manifest"))
+if (!is.null(option("approvals")) && action != "compare") {
+  stop("Defect-transition approvals apply only to comparison; captures never approve or waive failures.", call. = FALSE)
+}
 
 save_capture <- .liber_extended_save_capture
 
@@ -32,22 +35,53 @@ if (action == "manifest") {
 }
 
 if (action == "compare") {
+  check <- match.arg(option("check", "preservation"), c("preservation", "qualification"))
+  report <- if (!is.null(option("report"))) required("report")
+  if (!is.null(report) && (file.exists(report) || file.exists(paste0(report, ".previous")))) {
+    stop("Supply a new comparison report path. Existing evidence must be retained.", call. = FALSE)
+  }
   .liber_extended_assert_evidence_path(required("baseline"))
   .liber_extended_assert_evidence_path(required("candidate"))
+  approvals <- approval_path <- approval_hash <- NULL
+  if (!is.null(option("approvals"))) {
+    approval_path <- normalizePath(required("approvals"), winslash = "/", mustWork = TRUE)
+    approval_hash <- .liber_extended_file_hash(approval_path)
+    approvals <- jsonlite::fromJSON(approval_path, simplifyVector = FALSE)
+    if (is.null(approvals)) stop("A null document cannot record an approval.", call. = FALSE)
+  }
   result <- .liber_extended_compare(readRDS(required("baseline")),
-                                    readRDS(required("candidate")), manifest)
+                                    readRDS(required("candidate")), manifest, approvals, root)
+  if (!is.null(approval_path)) {
+    if (!identical(approval_hash, .liber_extended_file_hash(approval_path))) {
+      stop("Approval document changed during comparison.", call. = FALSE)
+    }
+    for (path in names(result$transition_approval$evidence_files)) {
+      if (!identical(.liber_extended_file_hash(path), result$transition_approval$evidence_files[[path]])) {
+        stop("Approval evidence changed during comparison: ", path, call. = FALSE)
+      }
+    }
+    result$approval_source <- list(path = approval_path, sha256 = approval_hash)
+  }
   cat("Full 189-case matrix:", result$full_matrix, "\n")
   cat("Input integrity:", if (result$input_integrity_pass) "PASS" else "FAIL", "\n")
   cat("Preservation:", if (result$preservation_pass) "PASS" else "FAIL", "\n")
+  cat("Comparison with explicit defect transitions:", if (result$comparison_pass) "PASS" else "FAIL", "\n")
   cat("Qualification:", if (result$qualification_pass) "PASS" else "BLOCKED", "\n")
+  cat("Qualification basis:", result$qualification_basis, "\n")
+  if (!is.null(result$transition_approval)) {
+    cat("Explicit approval:", result$transition_approval$approval_id,
+        "by", result$transition_approval$approved_by, "\n")
+    print(result$cases[result$cases$approved_transition, , drop = FALSE], row.names = FALSE)
+  }
   print(with(result$cases, table(candidate, preserved, useNA = "ifany")))
   interesting <- result$cases[!result$cases$qualified, , drop = FALSE]
   if (nrow(interesting)) print(interesting, row.names = FALSE)
   cat("Compared numeric leaves:", sum(result$cases$numeric_leaves), "\n")
   cat("Preservation is not convergence, external validation, or clinical qualification.\n")
-  if (!is.null(option("report"))) save_capture(result, option("report"))
-  check <- match.arg(option("check", "preservation"), c("preservation", "qualification"))
-  code <- if (!result$preservation_pass) 1L else if (check == "qualification" && !result$qualification_pass) 2L else 0L
+  if (!is.null(report)) save_capture(result, report)
+  code <- if (check == "preservation") {
+    if (result$preservation_pass) 0L else 1L
+  } else if (!result$comparison_pass) 1L else if (!result$qualification_pass) 2L else 0L
   quit(save = "no", status = code)
 }
 

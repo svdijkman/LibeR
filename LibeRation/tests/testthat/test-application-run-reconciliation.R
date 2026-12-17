@@ -172,3 +172,131 @@ test_that("status-only updates persist without loading data or results", {
   expect_false(fixture$service$reconcile(data.frame(id = "job-1"), fixture$queue, "remote"))
   expect_false(fixture$service$reconcile(data.frame(id = "job-1", status = "completed"), NULL, "remote"))
 })
+
+test_that("an unchanged legacy association migrates once and only on its owning queue", {
+  fixture <- reconciliation_service_fixture()
+  state <- fixture$state
+  names(state$contexts) <- "job-1"
+  original <- state$contexts
+  jobs <- data.frame(id = "job-1", status = "running")
+  expect_false(fixture$service$reconcile(transform(jobs, status = "completed"), fixture$queue, "other"))
+  expect_identical(state$contexts, original)
+  expect_identical(state$events, "get-contexts")
+  expect_true(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+  expect_named(state$persisted, "remote::job-1")
+  expect_identical(state$persisted[[1L]], original[[1L]])
+  expect_false(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+  expect_length(state$saves, 0L)
+  expect_equal(sum(state$events == "persist-contexts"), 1L)
+})
+
+test_that("matching aliases collapse but another queue's legacy record survives", {
+  fixture <- reconciliation_service_fixture()
+  state <- fixture$state
+  jobs <- data.frame(id = "job-1", status = "running")
+  state$contexts[["job-1"]] <- state$contexts[[1L]]
+  expect_true(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+  expect_named(state$persisted, "remote::job-1")
+  other <- state$contexts[[1L]]
+  other$queue_id <- "local"
+  state$contexts[["job-1"]] <- other
+  jobs$status <- "completed"
+  expect_true(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+  expect_identical(state$persisted[["job-1"]], other)
+  expect_identical(state$saves[[1L]]$queue_id, "remote")
+  expect_true(fixture$service$reconcile(jobs, fixture$queue, "local"))
+  expect_setequal(names(state$persisted), c("local::job-1", "remote::job-1"))
+  expect_identical(state$saves[[2L]]$queue_id, "local")
+})
+
+test_that("ambiguous or invalid associations cannot be downloaded, relabelled or deleted", {
+  fixture <- reconciliation_service_fixture()
+  state <- fixture$state
+  canonical <- state$contexts
+  context <- canonical[[1L]]
+  jobs <- data.frame(id = "job-1", status = "completed")
+  check <- function(contexts) {
+    state$contexts <- contexts
+    expect_false(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+    expect_identical(state$contexts, contexts)
+  }
+  for (key in c("queue_id", "job_id")) {
+    for (invalid in list(NULL, NA_character_, "", "  ", c("remote", "job-1"),
+                         list(context[[key]]), "other::job-1")) {
+      bad <- context
+      bad[[key]] <- invalid
+      check(list("job-1" = bad))
+      check(list("remote::job-1" = bad, "job-1" = context))
+    }
+  }
+  check(list("job-1" = utils::modifyList(context, list(job_id = "other"))))
+  check(list("remote::job-1" = utils::modifyList(context, list(queue_id = "local"))))
+  check(c(canonical, canonical))
+  check(c(canonical, list("job-1" = utils::modifyList(context, list(project = "other")))))
+  expect_true(all(state$events == "get-contexts"))
+  expect_error(fixture$service$materialize(context, fixture$queue, "wrong"), "identity")
+  expect_length(state$saves, 0L)
+  expect_null(state$persisted)
+})
+
+test_that("manual results migrate only the matching v9 association, including saved runs", {
+  workspace <- nm_workspace(tempfile("job-manual-"))
+  project <- nm_project_create(workspace, "Queue migration")$id
+  version <- nm_project_save(workspace, project, label = "Source")
+  result <- data.frame(ID = 1, TIME = 1, IPRED = 2)
+  run <- nm_project_save_run(workspace, project, version, result,
+    queue_id = "local", queue_job_id = "saved")
+  context <- function(id, queue = "local") list(
+    queue_id = queue, job_id = id, status = "completed", label = id,
+    project = project, version = version
+  )
+  legacy <- list(
+    saved = c(context("saved"), list(run_id = run)),
+    new = context("new"), foreign = context("foreign", "other"),
+    shared = context("shared", "other"), "local::shared" = context("shared"),
+    conflict = context("conflict"), "local::conflict" = c(context("conflict"), list(run_id = run)),
+    "local::bad" = context("different")
+  )
+  .nm_workspace_atomic_save(list(version = 9L, selected_queue = "local", pending_jobs = legacy),
+                            .liber_client_settings_path(workspace))
+  downloads <- character()
+  queue <- list(list = function() data.frame(), result = function(id) {
+    downloads <<- c(downloads, id)
+    result
+  })
+  app <- liber_gui(queue = queue, workspace = workspace, launch.browser = NULL)
+  shiny::testServer(app[["serverFuncSource"]](), {
+    session$setInputs(liber_workbench_event = list(action = "noop"))
+    open <- function(id, queue = "local") {
+      session$setInputs(liber_workbench_event = list(action = "job_result", id = id, queueId = queue))
+    }
+    open("saved")
+    expect_identical(state$run, run)
+    expect_null(state$job_context[["saved"]])
+    expect_identical(state$job_context[["local::saved"]], legacy$saved)
+    open("new")
+    expect_identical(state$job_context[["local::new"]]$run_id, state$run)
+    open("shared")
+    expect_identical(state$job_context[["shared"]], legacy$shared)
+    expect_identical(state$job_context[["local::shared"]]$run_id, state$run)
+    open("foreign")
+    expect_identical(state$job_context[["foreign"]], legacy$foreign)
+    expect_null(state$job_context[["local::foreign"]])
+    before <- state$job_context
+    for (id in list("conflict", "bad", "", NA_character_, c("new", "saved"), "local::new")) {
+      open(id)
+      expect_s3_class(state$result, "error")
+      expect_identical(state$job_context, before)
+    }
+    open("new", c("local", "other"))
+    expect_s3_class(state$result, "error")
+    expect_identical(state$queue_id, "local")
+  })
+  expect_identical(downloads, c("new", "shared", "foreign"))
+  jobs <- .liber_job_journal_read(workspace)
+  expect_identical(jobs[["local::saved"]]$run_id, run)
+  expect_null(jobs[["new"]])
+  expect_identical(jobs[["shared"]], legacy$shared)
+  records <- nm_project_list(workspace, project)
+  expect_setequal(records$queue_job_id[records$entry_type == "run"], c("saved", "new", "shared"))
+})

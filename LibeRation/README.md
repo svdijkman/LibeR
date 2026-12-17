@@ -191,6 +191,17 @@ Engine. Both SSH routes accept an optional gateway/jump host. Direct scheduler
 queues persist encrypted job state on the remote account, allowing completed
 work to be recovered after the client disconnects.
 
+Back up the workspace including its hidden `.liberation` directory. Pending
+jobs live in `pending-jobs.rds`, with unacknowledged job payloads under
+`submissions/`. On first use the client imports older associations before
+rewriting `client-settings.rds` in version 10 format. Once created, the
+journal takes precedence even when empty. Avoid running an older client
+against the same workspace during or after migration. A legacy job key
+can be upgraded only when the recorded queue and job ID both match.
+If two sessions change the same job, reopen the workspace to load the
+latest state. If journal validation fails, restore the workspace from a
+consistent backup before retrying.
+
 Estimation and simulation dialogs can execute the same validated model through
 the native LibeR engine, NONMEM via an administrator-configured PsN `execute`,
 or the optional nlmixr2/rxode2 stack. External engines run on the selected

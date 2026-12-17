@@ -62,7 +62,7 @@ test_that("direct scheduler definitions survive client-settings upgrades", {
   ))
   .liber_client_settings_write(workspace, selected_queue = "cluster", remotes = remotes)
   restored <- .liber_client_settings_read(workspace)
-  expect_identical(restored$version, 9L)
+  expect_identical(restored$version, 10L)
   expect_identical(restored$selected_queue, "cluster")
   expect_identical(restored$remotes$cluster$scheduler$storage_key, key)
 })

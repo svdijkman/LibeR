@@ -49,6 +49,7 @@ adapters <- c(
   paste0("LibeRation/R/", c(
     "application-project-repository.R", "application-file-adapters.R",
     "application-run-repository.R", "application-submission-repository.R",
+    "application-job-journal.R",
     "application-execute.R", "application-diagnostic-execution.R")),
   paste0("LibeRality/R/", c("application-repository.R", "application-execute.R",
                             "model-catalogue-repository.R")),

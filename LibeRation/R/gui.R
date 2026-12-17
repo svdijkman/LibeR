@@ -414,10 +414,17 @@
   )
 }
 
-.liber_client_settings_read <- function(workspace) {
+.liber_client_preferences_read <- function(workspace) {
   path <- .liber_client_settings_path(workspace)
-  defaults <- list(version = 9L, selected_queue = "local", remotes = list(),
-                   pending_jobs = list(), ai = list(
+  if (!file.exists(path) && !file.exists(paste0(path, ".previous"))) return(NULL)
+  value <- tryCatch(.nm_workspace_read(path), error = function(error) NULL)
+  if (is.list(value)) value else NULL
+}
+
+.liber_client_settings_read <- function(workspace) {
+  pending_jobs <- .liber_job_journal_read(workspace)
+  defaults <- list(version = 10L, selected_queue = "local", remotes = list(),
+                   pending_jobs = pending_jobs, ai = list(
                      activated = FALSE, consented = FALSE,
                      backend = "webllm",
                      help_model = .liber_ai_default_help_model(),
@@ -428,9 +435,8 @@
                      ollama_report_model = "same_as_help",
                      model = .liber_ai_default_help_model()
                    ))
-  if (!file.exists(path)) return(defaults)
-  value <- tryCatch(readRDS(path), error = function(error) NULL)
-  if (!is.list(value)) return(defaults)
+  value <- .liber_client_preferences_read(workspace)
+  if (is.null(value)) return(defaults)
   remotes <- value$remotes
   if (!is.list(remotes)) remotes <- list()
   remotes <- Filter(function(item) {
@@ -449,18 +455,6 @@
     }
     length(item$url) == 1L && !is.na(item$url) && nzchar(item$url)
   }, remotes)
-  pending_jobs <- value$pending_jobs
-  if (!is.list(pending_jobs)) pending_jobs <- list()
-  pending_jobs <- Filter(function(item) {
-    if (!is.list(item) || length(item$queue_id) != 1L ||
-        is.na(item$queue_id) || !nzchar(item$queue_id)) return(FALSE)
-    job_id <- as.character(item$job_id %||% "")
-    submission_key <- as.character(item$submission_key %||% "")
-    (length(job_id) == 1L && !is.na(job_id) && nzchar(job_id)) ||
-      (identical(as.character(item$status %||% ""), "submitting") &&
-       length(submission_key) == 1L && !is.na(submission_key) &&
-       grepl("^liberation-[a-f0-9]{64}$", submission_key))
-  }, pending_jobs)
   ai <- value$ai
   if (!is.list(ai)) ai <- defaults$ai
   legacy_model <- as.character(ai$model %||% "")[[1L]]
@@ -481,7 +475,7 @@
     error = function(error) defaults$ai$ollama_url
   )
   list(
-    version = 9L,
+    version = 10L,
     selected_queue = as.character(value$selected_queue %||% "local")[[1L]],
     remotes = remotes, pending_jobs = pending_jobs,
     ai = list(
@@ -500,12 +494,16 @@
 }
 
 .liber_client_settings_write <- function(workspace, selected_queue = "local",
-                                         remotes = list(), pending_jobs = list(),
-                                         ai = list()) {
+                                         remotes = list(), ai = list()) {
   path <- .liber_client_settings_path(workspace)
+  # Also protect a direct settings write before the first GUI read.
+  if (!file.exists(.liber_job_journal_path(workspace)) &&
+      !is.null(.liber_client_preferences_read(workspace)$pending_jobs)) {
+    .liber_job_journal_read(workspace)
+  }
   .nm_workspace_atomic_save(
-    list(version = 9L, selected_queue = as.character(selected_queue)[[1L]],
-         remotes = remotes, pending_jobs = pending_jobs,
+    list(version = 10L, selected_queue = as.character(selected_queue)[[1L]],
+         remotes = remotes,
          ai = list(
            activated = isTRUE(ai$activated), consented = isTRUE(ai$consented),
            backend = .liber_ai_backend_setting(ai$backend),

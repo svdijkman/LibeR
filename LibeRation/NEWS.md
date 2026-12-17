@@ -1,5 +1,8 @@
 # LibeRation development version
 
+- Stores pending jobs in a separate workspace journal. Existing client
+  settings migrate on first use. Reconciliation and manual import now check
+  both queue and job identity before accepting a legacy association.
 - Discards outdated background results and browser patches when the active
   selection changes. Cancellation now targets the original request.
 - Releases superseded stochastic tape references after successful replacement.

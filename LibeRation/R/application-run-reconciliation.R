@@ -1,3 +1,56 @@
+# Queue and job IDs are single components of a "queue::job" key. Do not
+# index a list with a numeric ID, an NA, a vector or an already-qualified key.
+.liber_run_identity <- function(value) {
+  if (length(value) != 1L || !is.null(dim(value)) ||
+      !(is.character(value) || is.factor(value) || (is.numeric(value) && is.finite(value))) ||
+      is.na(value)) return(NULL)
+  value <- as.character(value)
+  if (!nzchar(trimws(value)) || grepl("::", value, fixed = TRUE) ||
+      startsWith(value, ":") || endsWith(value, ":")) return(NULL)
+  value
+}
+
+# Historical preferences already stored both identities. A bare key alone
+# proves nothing about its queue. Keep other queues' records intact, collapse
+# identical aliases, and leave contradictory records untouched for review.
+.liber_run_context_lookup <- function(contexts, id, queue_id, manual = FALSE) {
+  reject <- function() {
+    if (manual) .nm_stop("Invalid or conflicting queued job identity. Check the saved job records.")
+    NULL
+  }
+  id <- .liber_run_identity(id)
+  queue_id <- .liber_run_identity(queue_id)
+  if (is.null(id) || is.null(queue_id)) return(reject())
+  key <- .liber_run_context_key(id, queue_id)
+  keys <- names(contexts)
+  if (anyDuplicated(keys[keys %in% c(key, id)])) return(reject())
+  matches <- function(item) {
+    is.list(item) && !anyDuplicated(names(item)) &&
+      identical(.liber_run_identity(item[["queue_id"]]), queue_id) &&
+      identical(.liber_run_identity(item[["job_id"]]), id)
+  }
+  canonical <- contexts[[key]]
+  legacy <- contexts[[id]]
+  if (key %in% keys && !matches(canonical)) return(reject())
+  migrate <- matches(legacy)
+  if (migrate && !is.null(canonical) && !identical(canonical, legacy)) return(reject())
+  if (is.null(canonical) && !migrate) {
+    # A job with no association on this queue can still be opened directly.
+    # A malformed association for this key must not become a direct download.
+    if (id %in% keys && (!is.list(legacy) || anyDuplicated(names(legacy)) ||
+        is.null(.liber_run_identity(legacy[["queue_id"]])) ||
+        !identical(.liber_run_identity(legacy[["job_id"]]), id))) return(reject())
+    return(NULL)
+  }
+  list(key = key, id = id, context = canonical %||% legacy, migrate = migrate)
+}
+
+.liber_run_context_update <- function(contexts, match, context) {
+  contexts[[match$key]] <- context
+  if (match$migrate) contexts[[match$id]] <- NULL
+  contexts
+}
+
 # Headless completed-job reconciliation and workspace import.
 # Durable run storage, client context persistence, queue result retrieval, time,
 # notifications and presentation invalidation are explicit ports. Construction
@@ -20,6 +73,12 @@
     .nm_stop("Run reconciliation clock and event adapters must be functions.")
   }
   materialize_job_result <- function(context, q, id) {
+    id <- .liber_run_identity(id)
+    if (is.null(id) || !is.list(context) || anyDuplicated(names(context)) ||
+        is.null(.liber_run_identity(context[["queue_id"]])) ||
+        !identical(.liber_run_identity(context[["job_id"]]), id)) {
+      .nm_stop("Invalid queued job identity for result import.")
+    }
     records <- run_repository$list(context$project)
     existing <- if (nrow(records) && "queue_job_id" %in% names(records)) {
       which(records$entry_type == "run" &
@@ -65,12 +124,11 @@
     contexts <- context_store$get()
     changed <- FALSE
     for (row in seq_len(nrow(jobs))) {
-      id <- as.character(jobs$id[[row]])
-      key <- .liber_run_context_key(id, queue_id)
-      # Keep the legacy bare-id fallback. Namespace migration remains tied to
-      # an actual state change, exactly as in the original workbench controller.
-      context <- contexts[[key]] %||% contexts[[id]]
-      if (is.null(context)) next
+      match <- .liber_run_context_lookup(contexts, jobs$id[[row]], queue_id)
+      if (is.null(match)) next
+      id <- match$id
+      context <- match$context
+      if (match$migrate) changed <- TRUE
       status <- as.character(jobs$status[[row]])
       if (!identical(as.character(context$status %||% ""), status)) {
         context$status <- status
@@ -101,8 +159,7 @@
           notify(paste("Saved completed queued run", context$label), "info")
         }
       }
-      contexts[[key]] <- context
-      if (!identical(key, id)) contexts[[id]] <- NULL
+      contexts <- .liber_run_context_update(contexts, match, context)
     }
     if (changed) {
       context_store$set(contexts)

@@ -514,9 +514,9 @@ test_that("client queue settings live in the workspace and survive GUI recreatio
     queue_id = "team", job_id = "job-1", project = "demo",
     version = "version-1", type = "estimate", status = "running"
   ))
-  path <- LibeRation:::.liber_client_settings_write(
-    workspace, "team", remotes, pending_jobs = pending
-  )
+  save_jobs <- LibeRation:::.liber_job_journal(workspace, list())
+  save_jobs(pending)
+  path <- LibeRation:::.liber_client_settings_write(workspace, "team", remotes)
   expect_true(startsWith(normalizePath(path, winslash = "/"),
                          normalizePath(root, winslash = "/")))
   restored <- LibeRation:::.liber_client_settings_read(workspace)
@@ -565,9 +565,9 @@ test_that("durable submission intents survive before a remote job id exists", {
     queue_id = "team", job_id = "", status = "submitting",
     submission_key = key, project = "demo", version = "version-1"
   ))
-  LibeRation:::.liber_client_settings_write(
-    workspace, "team", pending_jobs = pending
-  )
+  LibeRation:::.liber_client_settings_write(workspace, "team")
+  save_jobs <- LibeRation:::.liber_job_journal(workspace, list())
+  save_jobs(pending)
   restored <- LibeRation:::.liber_client_settings_read(workspace)
   expect_length(restored$pending_jobs, 1L)
   expect_equal(restored$pending_jobs[[1L]]$submission_key, key)

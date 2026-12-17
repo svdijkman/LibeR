@@ -465,18 +465,12 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       } else if (isTRUE(background)) 2 else 5)
       force(operation)
     }
-    job_context_key <- function(id, queue_id = state$queue_id) {
-      .liber_run_context_key(id, queue_id)
-    }
+    journal <- .liber_job_journal(workspace, client_settings$pending_jobs)
+    save_job_contexts <- function() journal(state$job_context)
     save_client_settings <- function() {
-      persistent_jobs <- lapply(state$job_context, function(context) {
-        context$model <- NULL
-        context$data <- NULL
-        context
-      })
       .liber_client_settings_write(
         workspace, selected_queue = state$queue_id,
-        remotes = state$remote_config, pending_jobs = persistent_jobs,
+        remotes = state$remote_config,
         ai = state$ai_config
       )
     }
@@ -485,7 +479,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       context_store = list(
         get = function() state$job_context,
         set = function(contexts) state$job_context <- contexts,
-        save = save_client_settings
+        save = save_job_contexts
       ),
       notify = function(message, level) append_log(message, level)
     )
@@ -652,7 +646,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       context_store = list(
         get = function() state$job_context,
         set = function(contexts) state$job_context <- contexts,
-        save = save_client_settings
+        save = save_job_contexts
       ),
       notify = function(message, level) append_log(message, level),
       on_import = function(context) {
@@ -1763,24 +1757,23 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       }
       if (identical(action, "job_result")) {
         return(record("Saved model run opened", {
-          requested_queue <- as.character(event$queueId %||% state$queue_id)
+          requested_queue <- .liber_run_identity(event$queueId %||% state$queue_id)
+          id <- .liber_run_identity(event$id)
+          match <- .liber_run_context_lookup(state$job_context, id, requested_queue, manual = TRUE)
+          context <- match$context
+          q <- active_queue(requested_queue)
+          if (is.null(q)) .nm_stop("No queued execution target is selected.")
           if (!identical(requested_queue, state$queue_id)) {
             state$queue_id <- requested_queue
             state$hidden_jobs <- character()
           }
-          q <- active_queue(requested_queue)
-          if (is.null(q)) .nm_stop("No queued execution target is selected.")
-          id <- as.character(event$id)
-          key <- job_context_key(id, requested_queue)
-          context <- state$job_context[[key]] %||% state$job_context[[id]]
-          if (!is.null(context) &&
-              !nzchar(as.character(context$run_id %||% ""))) {
-            context <- materialize_job_result(context, q, id)
-            contexts <- state$job_context
-            contexts[[key]] <- context
-            contexts[[id]] <- NULL
-            state$job_context <- contexts
-            save_client_settings()
+          if (!is.null(context)) {
+            missing_run <- !nzchar(as.character(context$run_id %||% ""))
+            if (missing_run) context <- materialize_job_result(context, q, id)
+            if (missing_run || match$migrate) {
+              state$job_context <- .liber_run_context_update(state$job_context, match, context)
+              save_job_contexts()
+            }
           }
           if (!is.null(context) &&
               nzchar(as.character(context$run_id %||% ""))) {

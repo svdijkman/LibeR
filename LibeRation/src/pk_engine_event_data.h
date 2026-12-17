@@ -24,7 +24,7 @@ struct OwnedEventTable {
         const double* input = REAL_RO(column);
         std::copy(input + start, input + start + length, values.begin());
       } else {
-        const int* input = INTEGER_RO(column);
+        const int* input = type == LGLSXP ? LOGICAL_RO(column) : INTEGER_RO(column);
         for (int row = 0; row < length; ++row) {
           const int value = input[start + row];
           values[static_cast<std::size_t>(row)] =
@@ -189,7 +189,7 @@ inline EventDataView::Column::Column(
         real = REAL_RO(column);
         storage = Storage::real;
       } else if (type == INTSXP || type == LGLSXP) {
-        integer = INTEGER_RO(column);
+        integer = type == LGLSXP ? LOGICAL_RO(column) : INTEGER_RO(column);
         storage = Storage::integer;
       }
     }
@@ -345,8 +345,7 @@ double data_value(const EventDataView& data, const std::string& name, int row) {
 
 void require_materialized_addl(const EventDataView& data) {
   if (!data.containsElementNamed("ADDL")) return;
-  for (int row = 0; row < data.nrows(); ++row) {
-    const double addl = data_value(data, "ADDL", row);
+  for (double addl : data.values("ADDL")) {
     if (!std::isfinite(addl) || addl != 0.0) {
       throw std::invalid_argument(
         "Native execution requires ADDL/II doses to be materialized by "
@@ -354,6 +353,35 @@ void require_materialized_addl(const EventDataView& data) {
     }
   }
 }
+
+// Bind each column at most once per scan. Keep the short-circuit rule for
+// dosing rows and missing observations, where MDV or DV may never be read.
+class EventObservationRows {
+ public:
+  explicit EventObservationRows(const EventDataView& data) : data_(data) {}
+  EventObservationRows(EventDataView&&) = delete;
+
+  bool observed(int row) {
+    if (!evid_) evid_.emplace(&data_, "EVID");
+    if ((*evid_)[row] != 0.0) return false;
+    if (!mdv_) mdv_.emplace(&data_, "MDV");
+    if ((*mdv_)[row] != 0.0) return false;
+    if (!dv_) dv_.emplace(&data_, "DV");
+    return std::isfinite((*dv_)[row]);
+  }
+
+  int count(int start, int length) {
+    int observations = 0;
+    for (int row = 0; row < length; ++row) {
+      if (observed(start + row)) ++observations;
+    }
+    return observations;
+  }
+
+ private:
+  const EventDataView& data_;
+  std::optional<EventDataView::Column> evid_, mdv_, dv_;
+};
 
 inline void fnv_mix(std::uint64_t& hash, const void* source, std::size_t size,
                     std::uint64_t prime) {
@@ -388,22 +416,30 @@ std::string event_data_signature(
     const int type = TYPEOF(column);
     fnv_mix(first, &type, sizeof(type), UINT64_C(1099511628211));
     fnv_mix(second, &type, sizeof(type), UINT64_C(14029467366897019727));
-    for (int row = 0; row < data.nrows(); ++row) {
-      const int source = data.source_row(row);
-      if (data.is_subject_view() && name == ".STRUCT_ID_INDEX") {
-        const int current = Rcpp::IntegerVector(column)[source];
-        const unsigned char boundary = row == 0 || current !=
-          Rcpp::IntegerVector(column)[data.source_row(row - 1)];
+    if (data.is_subject_view() && name == ".STRUCT_ID_INDEX") {
+      const Rcpp::IntegerVector ids(column);
+      for (int row = 0; row < data.nrows(); ++row) {
+        const int source = data.source_row(row);
+        const unsigned char boundary = row == 0 || ids[source] != ids[source - 1];
         fnv_mix(first, &boundary, sizeof(boundary), UINT64_C(1099511628211));
         fnv_mix(second, &boundary, sizeof(boundary), UINT64_C(14029467366897019727));
-        continue;
       }
+      continue;
+    }
+    // Rcpp::IntegerVector(logical) coerces the entire parent column. Resolving
+    // its native storage once avoids a full-table copy for each subject row.
+    // Both the frame and the column stay rooted for the duration of this loop.
+    const double* real = type == REALSXP ? REAL_RO(column) : nullptr;
+    const int* integer = type == INTSXP ? INTEGER_RO(column) :
+      type == LGLSXP ? LOGICAL_RO(column) : nullptr;
+    for (int row = 0; row < data.nrows(); ++row) {
+      const int source = data.source_row(row);
       if (type == REALSXP) {
-        const double value = Rcpp::NumericVector(column)[source];
+        const double value = real[source];
         fnv_mix(first, &value, sizeof(value), UINT64_C(1099511628211));
         fnv_mix(second, &value, sizeof(value), UINT64_C(14029467366897019727));
       } else if (type == INTSXP || type == LGLSXP) {
-        const int value = Rcpp::IntegerVector(column)[source];
+        const int value = integer[source];
         fnv_mix(first, &value, sizeof(value), UINT64_C(1099511628211));
         fnv_mix(second, &value, sizeof(value), UINT64_C(14029467366897019727));
       } else if (type == STRSXP) {
@@ -418,14 +454,11 @@ std::string event_data_signature(
   }
   if (include_fo_layout) {
     fnv_mix_string(first, second, "<FO_LAYOUT>");
-    const bool has_dvid = data.containsElementNamed("DVID");
+    EventObservationRows observations(data);
+    const auto dvids = data.values("DVID", 1.0);
     for (int row = 0; row < data.nrows(); ++row) {
-      const unsigned char observed =
-        data_value(data, "EVID", row) == 0.0 &&
-        data_value(data, "MDV", row) == 0.0 &&
-        std::isfinite(data_value(data, "DV", row));
-      const int dvid = has_dvid ?
-        std::max(1, static_cast<int>(data_value(data, "DVID", row))) : 1;
+      const unsigned char observed = observations.observed(row);
+      const int dvid = std::max(1, static_cast<int>(dvids[row]));
       fnv_mix(first, &observed, sizeof(observed), UINT64_C(1099511628211));
       fnv_mix(second, &observed, sizeof(observed), UINT64_C(14029467366897019727));
       fnv_mix(first, &dvid, sizeof(dvid), UINT64_C(1099511628211));

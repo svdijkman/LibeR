@@ -82,12 +82,10 @@ Rcpp::List r_api_liberation_subject_view_project(
     bool observed_only = false, bool first_only = false) {
   const liberation::EventDataView data = liberation::event_data_view(data_input);
   std::vector<int> rows;
-  rows.reserve(static_cast<std::size_t>(data.nrows()));
+  rows.reserve(first_only ? 1U : static_cast<std::size_t>(data.nrows()));
+  liberation::EventObservationRows observations(data);
   for (int row = 0; row < data.nrows(); ++row) {
-    if (observed_only && !(
-        liberation::data_value(data, "EVID", row) == 0.0 &&
-        liberation::data_value(data, "MDV", row) == 0.0 &&
-        std::isfinite(liberation::data_value(data, "DV", row)))) continue;
+    if (observed_only && !observations.observed(row)) continue;
     rows.push_back(row);
     if (first_only) break;
   }
@@ -101,9 +99,11 @@ Rcpp::List r_api_liberation_subject_view_project(
       continue;
     }
     Rcpp::NumericVector values(rows.size());
-    for (std::size_t row = 0; row < rows.size(); ++row) {
-      values[static_cast<R_xlen_t>(row)] =
-        liberation::data_value(data, name, rows[row]);
+    if (!rows.empty()) {
+      const auto source = data.values(name);
+      for (std::size_t row = 0; row < rows.size(); ++row) {
+        values[static_cast<R_xlen_t>(row)] = source[rows[row]];
+      }
     }
     result[column] = values;
   }
@@ -129,34 +129,17 @@ Rcpp::NumericMatrix r_api_liberation_subject_effect_covariance(
 
 int r_api_liberation_subject_observation_count(SEXP data_input) {
   const liberation::EventDataView data = liberation::event_data_view(data_input);
-  int observations = 0;
-  for (int row = 0; row < data.nrows(); ++row) {
-    if (liberation::data_value(data, "EVID", row) == 0.0 &&
-        liberation::data_value(data, "MDV", row) == 0.0 &&
-        std::isfinite(liberation::data_value(data, "DV", row))) {
-      ++observations;
-    }
-  }
-  return observations;
+  return liberation::EventObservationRows(data).count(0, data.nrows());
 }
 
 Rcpp::IntegerVector r_api_liberation_subject_observation_counts(SEXP subject_source) {
-  auto count_view = [](const liberation::EventDataView& data) {
-    int observations = 0;
-    for (int row = 0; row < data.nrows(); ++row) {
-      if (liberation::data_value(data, "EVID", row) == 0.0 &&
-          liberation::data_value(data, "MDV", row) == 0.0 &&
-          std::isfinite(liberation::data_value(data, "DV", row))) {
-        ++observations;
-      }
-    }
-    return observations;
-  };
   if (Rf_inherits(subject_source, "liberation_subject_store_ptr")) {
     Rcpp::XPtr<liberation::NativeSubjectStore> store(subject_source);
     Rcpp::IntegerVector result(store->starts.size());
+    const liberation::EventDataView data(store->data);
+    liberation::EventObservationRows observations(data);
     for (R_xlen_t subject = 0; subject < result.size(); ++subject) {
-      result[subject] = count_view(store->view(static_cast<int>(subject)));
+      result[subject] = observations.count(store->starts[subject], store->lengths[subject]);
     }
     return result;
   }
@@ -167,8 +150,7 @@ Rcpp::IntegerVector r_api_liberation_subject_observation_counts(SEXP subject_sou
   Rcpp::List subjects(subject_source);
   Rcpp::IntegerVector result(subjects.size());
   for (R_xlen_t subject = 0; subject < subjects.size(); ++subject) {
-    result[subject] = count_view(
-      liberation::event_data_view(subjects[subject]));
+    result[subject] = r_api_liberation_subject_observation_count(subjects[subject]);
   }
   return result;
 }

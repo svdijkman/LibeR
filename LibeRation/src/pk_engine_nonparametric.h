@@ -3,51 +3,71 @@
 // The EM and interior-point policies remain separate, with unchanged defaults.
 struct NonparametricResult {
   std::vector<double> weights;
-  Matrix responsibilities;
   double log_likelihood;
   int iterations = 0;
   std::vector<double> history;
 };
 
-NonparametricResult np_responsibilities_native(
-    const ConstMatrixView& loglik,
-    const ConstVectorView<double>& weights) {
-  const int subjects = loglik.nrow();
-  const int supports = loglik.ncol();
+// Consecutive subjects occupy adjacent cells in a column. Work on a small
+// block so score, exponential and normalization passes reuse those cells.
+// Each subject still sums supports in order and enters the likelihood in
+// subject order. EM keeps its own handling of nonfinite totals.
+double np_expectation(const ConstMatrixView& loglik,
+                      const ConstVectorView<double>& weights,
+                      MatrixOutputView responsibilities, bool check_totals) {
+  const int subjects = loglik.nrow(), supports = loglik.ncol();
   if (subjects < 1 || supports < 1 || weights.size() != static_cast<std::size_t>(supports)) {
     throw std::invalid_argument("Nonparametric responsibility dimensions are invalid.");
   }
-  Matrix responsibilities(subjects, supports);
-  double log_likelihood = 0.0;
-  for (int subject = 0; subject < subjects; ++subject) {
-    double maximum = -std::numeric_limits<double>::infinity();
-    for (int support = 0; support < supports; ++support) {
-      const double score = std::log(std::max(
-        weights[support], std::numeric_limits<double>::min())) +
-        loglik(subject, support);
-      responsibilities(subject, support) = score;
-      maximum = std::max(maximum, score);
-    }
-    double total = 0.0;
-    for (int support = 0; support < supports; ++support) {
-      const double value = std::exp(responsibilities(subject, support) - maximum);
-      responsibilities(subject, support) = value;
-      total += value;
-    }
-    if (!(total > 0.0) || !std::isfinite(total)) {
-      throw std::invalid_argument("Nonparametric responsibilities are not finite.");
-    }
-    log_likelihood += maximum + std::log(total);
-    for (int support = 0; support < supports; ++support) {
-      responsibilities(subject, support) /= total;
-    }
+  responsibilities.require_shape(subjects, supports);
+  std::vector<double> log_weights(supports);
+  for (int j = 0; j < supports; ++j) {
+    log_weights[j] = std::log(std::max(weights[j], std::numeric_limits<double>::min()));
   }
-  return NonparametricResult{{}, std::move(responsibilities), log_likelihood};
+  double log_likelihood = 0.0;
+  constexpr int block = 64;
+  for (int first = 0; first < subjects; ) {
+    const int count = std::min(block, subjects - first);
+    double maximum[block], total[block] = {};
+    std::fill_n(maximum, count, -std::numeric_limits<double>::infinity());
+    for (int j = 0; j < supports; ++j) {
+      for (int i = 0; i < count; ++i) {
+        const double score = log_weights[j] + loglik(first + i, j);
+        responsibilities(first + i, j) = score;
+        maximum[i] = std::max(maximum[i], score);
+      }
+    }
+    for (int j = 0; j < supports; ++j) {
+      for (int i = 0; i < count; ++i) {
+        double& value = responsibilities(first + i, j);
+        value = std::exp(value - maximum[i]);
+        total[i] += value;
+      }
+    }
+    for (int i = 0; i < count; ++i) {
+      if (check_totals && (!(total[i] > 0.0) || !std::isfinite(total[i]))) {
+        throw std::invalid_argument("Nonparametric responsibilities are not finite.");
+      }
+      log_likelihood += maximum[i] + std::log(total[i]);
+    }
+    for (int j = 0; j < supports; ++j) {
+      for (int i = 0; i < count; ++i) responsibilities(first + i, j) /= total[i];
+    }
+    first += count;
+  }
+  return log_likelihood;
+}
+
+NonparametricResult np_responsibilities_native(
+    const ConstMatrixView& loglik,
+    const ConstVectorView<double>& weights, MatrixOutputView responsibilities) {
+  return NonparametricResult{{}, np_expectation(loglik, weights, responsibilities, true)};
 }
 
 NonparametricResult np_weights_native(
     const ConstMatrixView& loglik,
-    const ConstVectorView<double>& initial, int maxit = 1000,
+    const ConstVectorView<double>& initial, MatrixOutputView responsibilities,
+    int maxit = 1000,
     double tolerance = 1e-8) {
   const int subjects = loglik.nrow();
   const int supports = loglik.ncol();
@@ -67,39 +87,18 @@ NonparametricResult np_weights_native(
   } else {
     std::fill(weights.begin(), weights.end(), 1.0 / supports);
   }
-  Matrix responsibilities(subjects, supports);
+  responsibilities.require_shape(subjects, supports);
   std::vector<double> history;
   history.reserve(static_cast<std::size_t>(maxit));
   double log_likelihood = -std::numeric_limits<double>::infinity();
+  std::vector<double> next(supports);
   auto expectation = [&]() {
-    log_likelihood = 0.0;
-    for (int subject = 0; subject < subjects; ++subject) {
-      double maximum = -std::numeric_limits<double>::infinity();
-      for (int support = 0; support < supports; ++support) {
-        const double score = std::log(std::max(
-          weights[support], std::numeric_limits<double>::min())) +
-          loglik(subject, support);
-        responsibilities(subject, support) = score;
-        maximum = std::max(maximum, score);
-      }
-      double total = 0.0;
-      for (int support = 0; support < supports; ++support) {
-        const double current = std::exp(
-          responsibilities(subject, support) - maximum);
-        responsibilities(subject, support) = current;
-        total += current;
-      }
-      const double normalizer = maximum + std::log(total);
-      log_likelihood += normalizer;
-      for (int support = 0; support < supports; ++support) {
-        responsibilities(subject, support) /= total;
-      }
-    }
+    log_likelihood = np_expectation(loglik,
+      ConstVectorView<double>(weights.data(), weights.size()), responsibilities, false);
   };
   int iterations = 0;
   for (; iterations < maxit; ++iterations) {
     expectation();
-    std::vector<double> next(supports);
     for (int support = 0; support < supports; ++support) {
       double total = 0.0;
       for (int subject = 0; subject < subjects; ++subject) {
@@ -116,20 +115,28 @@ NonparametricResult np_weights_native(
         maximum_change, std::abs(next[support] - weights[support]));
     }
     history.push_back(log_likelihood);
-    weights = next;
+    weights.swap(next);
     if (maximum_change <= tolerance) {
       ++iterations;
       break;
     }
   }
   expectation();
-  return NonparametricResult{std::move(weights), std::move(responsibilities),
-    log_likelihood, iterations, std::move(history)};
+  return NonparametricResult{std::move(weights), log_likelihood, iterations, std::move(history)};
 }
 
-NonparametricResult np_weights_interior_native(
+// The barrier solver owns a large likelihood matrix. End its lifetime before
+// allocating the result matrix and evaluating the fitted responsibilities.
+struct InteriorWeightFit {
+  std::vector<double> weights;
+  int iterations;
+  std::vector<double> history;
+};
+
+InteriorWeightFit np_weights_interior_native(
     const ConstMatrixView& loglik,
-    const ConstVectorView<double>& initial, int maxit = 1000,
+    const ConstVectorView<double>& initial,
+    int maxit = 1000,
     double tolerance = 1e-8, const std::function<void()>& interrupt = {}) {
   const int subjects = loglik.nrow();
   const int supports = loglik.ncol();
@@ -244,12 +251,7 @@ NonparametricResult np_weights_interior_native(
   for (int support = 0; support < supports; ++support) {
     weights_r[support] = weights[support];
   }
-  NonparametricResult state = np_responsibilities_native(
-    loglik, ConstVectorView<double>(weights_r.data(), weights_r.size()));
-  state.weights = std::move(weights_r);
-  state.iterations = iterations;
-  state.history = std::move(history);
-  return state;
+  return InteriorWeightFit{std::move(weights_r), iterations, std::move(history)};
 }
 
 std::vector<double> np_gradient_reduce_native(

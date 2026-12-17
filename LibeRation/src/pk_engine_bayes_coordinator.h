@@ -39,6 +39,13 @@ BayesSampleResult StochasticEtaCollection::bayes_sample_native(
       outer[static_cast<Eigen::Index>(index)] = map.start()[index];
     }
     StochasticBayesParameters parameters = map.decode(outer);
+    const auto columns = parameters.theta.size() + parameters.sigma.size() +
+      parameters.omega.size() + tapes_.size() * static_cast<std::size_t>(n_eta_) + 1U;
+    const int limit = std::numeric_limits<int>::max();
+    if (!runtime.chain_output || columns > static_cast<std::size_t>(limit) ||
+        n_sample > (limit - 1 - n_burn) / n_thin) {
+      throw std::invalid_argument("Invalid native BAYES chain dimensions.");
+    }
     Matrix eta = Matrix::Zero(
       static_cast<Eigen::Index>(tapes_.size()), n_eta_);
     std::vector<double> subject_values;
@@ -49,10 +56,11 @@ BayesSampleResult StochasticEtaCollection::bayes_sample_native(
     }
 
     const int total_iterations = n_burn + n_sample * n_thin;
-    const int n_native = n_theta_ + n_sigma_ + n_omega_;
-    const int output_columns = n_native +
-      static_cast<int>(tapes_.size()) * n_eta_ + 1;
-    Matrix chain = Matrix::Zero(n_sample, output_columns);
+    // Allocate once on the coordinator, with no active worker, after validating
+    // controls and the starting posterior. Only this loop writes the chain.
+    const int output_columns = static_cast<int>(columns);
+    const auto chain = runtime.chain_output(n_sample, output_columns);
+    chain.require_shape(n_sample, output_columns);
     std::vector<int> random_positions;
     random_positions.reserve(map.dimension());
     for (int position = 0; position < static_cast<int>(map.dimension()); ++position) {
@@ -590,15 +598,11 @@ BayesSampleResult StochasticEtaCollection::bayes_sample_native(
       if (iteration % 50 == 0 && runtime.interrupt) runtime.interrupt();
     }
     ++calls_;
-    std::vector<double> final_theta = parameters.theta;
-    std::vector<double> final_sigma = parameters.sigma;
-    std::vector<double> final_omega = parameters.omega;
     return BayesSampleResult{
-      chain,
-      final_theta,
-      final_sigma,
-      final_omega,
-      eta,
+      std::move(parameters.theta),
+      std::move(parameters.sigma),
+      std::move(parameters.omega),
+      std::move(eta),
       current,
       static_cast<double>(accepted_outer) /
         static_cast<double>(std::max(attempted_outer, 1)),
@@ -622,7 +626,7 @@ BayesSampleResult StochasticEtaCollection::bayes_sample_native(
         std::exp(log_multiplier) : step_scale,
       covariance_updates,
       covariance_regularizations,
-      proposal_covariance,
+      std::move(proposal_covariance),
       std::exp(log_multiplier),
       omega_factorizations,
       omega_cache_hits,

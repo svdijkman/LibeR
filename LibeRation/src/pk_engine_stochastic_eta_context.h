@@ -28,10 +28,10 @@ struct StochasticRuntime {
   std::function<double(double, double)> gamma;
   std::function<double(double)> chisq;
   std::function<void()> interrupt;
+  std::function<MatrixOutputView(int, int)> chain_output;
 };
 
 struct BayesSampleResult {
-  Matrix chain;
   std::vector<double> final_theta;
   std::vector<double> final_sigma;
   std::vector<double> final_omega;
@@ -371,16 +371,21 @@ class StochasticEtaCollection {
         Rcpp::Named("active") = false);
     const StochasticMuConfig mu = stochastic_mu_from_r(
       mu_input, static_cast<int>(tapes_.size()), n_eta_);
+    Rcpp::NumericMatrix chain;
     const StochasticRuntime runtime{
       [] { return R::rnorm(0.0, 1.0); },
       [] { return R::runif(0.0, 1.0); },
       [](double shape, double scale) { return R::rgamma(shape, scale); },
       [](double df) { return R::rchisq(df); },
-      [] { Rcpp::checkUserInterrupt(); }};
+      [] { Rcpp::checkUserInterrupt(); },
+      [&chain](int rows, int cols) {
+        chain = Rcpp::NumericMatrix(rows, cols);
+        return MatrixOutputView(chain.begin(), chain.size(), rows, cols);
+      }};
     const BayesSampleResult result = bayes_sample_native(
       map, mu, n_burn, n_sample, n_thin, step_scale, eta_step, adapt, outer_kernel, adaptive_start, adaptive_interval, target_acceptance, delayed_rejection_scale, eta_kernel, eta_refresh, eta_maxit, eta_tolerance, eta_df, eta_rescue_probability, eta_parameter_refresh, eta_low_acceptance, gibbs_omega, runtime);
     return Rcpp::List::create(
-      Rcpp::Named("chain") = libertad::eigen_matrix_to_r(result.chain),
+      Rcpp::Named("chain") = chain,
       Rcpp::Named("final_theta") = result.final_theta,
       Rcpp::Named("final_sigma") = result.final_sigma,
       Rcpp::Named("final_omega") = result.final_omega,

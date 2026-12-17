@@ -397,13 +397,30 @@ int main() {
           "Native ETA mode/curvature/state contract changed.");
 
   const double loglik[] = {0.0, 0.0, 0.0, 0.0};
+  double buffer[] = {-1., 0., 0., 0., 0., -2.};
+  const liberation::MatrixOutputView output(buffer + 1, 4, 2, 2);
   const auto mixture = liberation::np_weights_native(
     liberation::ConstMatrixView(loglik, 2, 2),
-    liberation::ConstVectorView<double>(weights, 2), 10, 1e-8);
+    liberation::ConstVectorView<double>(weights, 2), output, 10, 1e-8);
   require(std::abs(mixture.weights[0] - 0.25) < 1e-14 &&
           std::abs(mixture.weights[1] - 0.75) < 1e-14 &&
-          mixture.responsibilities.rows() == 2,
+          buffer[0] == -1. && buffer[5] == -2. &&
+          std::abs(buffer[1] - 0.25) < 1e-14 && std::abs(buffer[2] - 0.25) < 1e-14 &&
+          std::abs(buffer[3] - 0.75) < 1e-14 && std::abs(buffer[4] - 0.75) < 1e-14,
           "Native nonparametric support ordering changed.");
+  bool rejected = false;
+  try {
+    liberation::MatrixOutputView invalid(buffer, 3, 2, 2);
+  } catch (const std::invalid_argument&) { rejected = true; }
+  require(rejected, "Short caller-owned output accepted.");
+  rejected = false;
+  try {
+    liberation::np_responsibilities_native(
+      liberation::ConstMatrixView(loglik, 2, 2),
+      liberation::ConstVectorView<double>(weights, 2),
+      liberation::MatrixOutputView(buffer, 4, 1, 4));
+  } catch (const std::invalid_argument&) { rejected = true; }
+  require(rejected && buffer[0] == -1., "Output written before checking dimensions.");
 
   Eigen::VectorXd start(1), lower(1), upper(1);
   start[0] = 2.0; lower[0] = -10.0; upper[0] = 10.0;

@@ -1,4 +1,4 @@
-# LibeRary development version
+# LibeRary 0.8.3
 
 - Full-text ingestion now records a publication receipt with each catalogue
   revision. Resume retries interrupted attempts even when an older revision

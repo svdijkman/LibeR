@@ -1,4 +1,4 @@
-# LibeRties development version
+# LibeRties 0.8.4
 
 - Slurm and Grid Engine submissions now record the attempt before contacting
   the scheduler and save its acknowledgement before publishing metadata.

@@ -1,6 +1,6 @@
 dependencies:
   - name: liber-workbench-style
-    version: 0.10.10
+    version: 0.10.11
     src: htmlwidgets
     script: liber-design-system.js
     stylesheet:

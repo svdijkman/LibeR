@@ -35,15 +35,11 @@ lator_regimen_candidates <- function(amounts, intervals, routes = "oral",
   output[, c("candidate_id", "amount", "interval", "route", "infusion_duration", "loading_dose", "horizon")]
 }
 
+#' @importFrom LibeRation nm_eta_draws
 .lator_sample_mvn <- function(mean, covariance, n) {
-  mean <- as.numeric(mean); covariance <- as.matrix(covariance)
+  mean <- as.numeric(mean)
   if (!length(mean)) return(matrix(numeric(), n, 0L))
-  if (!identical(dim(covariance), c(length(mean), length(mean))) ||
-      any(!is.finite(covariance))) {
-    .lator_stop("ETA covariance must be a finite square matrix matching the ETA mean.")
-  }
-  native <- utils::getFromNamespace(".liberation_mvn_draws", "LibeRation")
-  native(mean, covariance, as.integer(n))
+  nm_eta_draws(mean, as.matrix(covariance), n)
 }
 
 .lator_candidate_future <- function(candidate, start_time, grid_step, model) {

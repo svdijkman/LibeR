@@ -1,13 +1,13 @@
 {
   "schema": "liber.ecosystem/1",
-  "release": "0.9.0-research-beta.21",
+  "release": "0.9.0-research-beta.22",
   "packages": {
-    "LibeRtAD": {"version": "0.8.2", "required": true},
-    "LibeRation": {"version": "0.10.10", "required": true},
-    "LibeRary": {"version": "0.8.2", "required": false},
-    "LibeRator": {"version": "0.4.2", "required": false},
-    "LibeRality": {"version": "0.3.1", "required": false},
-    "LibeRties": {"version": "0.8.3", "required": false}
+    "LibeRtAD": {"version": "0.8.3", "required": true},
+    "LibeRation": {"version": "0.10.11", "required": true},
+    "LibeRary": {"version": "0.8.3", "required": false},
+    "LibeRator": {"version": "0.4.3", "required": false},
+    "LibeRality": {"version": "0.3.2", "required": false},
+    "LibeRties": {"version": "0.8.4", "required": false}
   },
   "contracts": {
     "model": 4,

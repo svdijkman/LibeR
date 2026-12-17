@@ -1,4 +1,7 @@
-# LibeRality development version
+# LibeRality 0.3.2
+
+- Associates design criteria with distinct labelled controls and keeps
+  dialog actions reachable on small screens.
 
 - Prevents late design previews and calculations from replacing the current
   selection and ties cancellation to the active request.

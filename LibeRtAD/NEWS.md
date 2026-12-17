@@ -1,4 +1,7 @@
-# LibeRtAD development version
+# LibeRtAD 0.8.3
+
+- Tracks transitive native header changes during incremental builds.
+- Keeps keyboard focus in the active workbench panel on small screens.
 
 - Ignores stale progress, completion and cancellation events in the workbench.
 - Preserves small increments in `expm1` and `log1p` in both direct and

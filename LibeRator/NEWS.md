@@ -1,4 +1,8 @@
-# LibeRator development version
+# LibeRator 0.4.3
+
+- Uses the public LibeRation ETA sampler for regimen simulations.
+- Keeps keyboard navigation in the active panel and preserves dose drafts
+  when closing a nested dialog.
 
 - Checks the active patient and treatment selection before accepting worker
   results and ignores cancellations for earlier requests.

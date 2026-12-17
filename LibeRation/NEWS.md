@@ -1,4 +1,13 @@
-# LibeRation development version
+# LibeRation 0.10.11
+
+- Exports `nm_eta_draws()` for reproducible multivariate normal ETA draws,
+  including singular covariance matrices and empty ETA vectors.
+- Writes posterior chains and support probabilities directly into caller-owned
+  matrices. Logical event columns no longer require repeated coercion.
+- Runs stochastic transitions, proposals, quadrature and BAYES under a
+  standalone native owner. R callbacks remain on the coordinator thread.
+- Keeps header controls reachable at phone width and restores keyboard
+  focus to the opener when a dialog closes.
 
 - Stores pending jobs in a separate workspace journal. Existing client
   settings migrate on first use. Reconciliation and manual import now check

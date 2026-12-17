@@ -424,6 +424,19 @@ test_that("candidate dose covariates follow the proposed regimen", {
   expect_equal(updated$CBZ_DAILY_DOSE, c(400, 400))
 })
 
+test_that("regimen sampling uses the public ETA draw contract without reseeding", {
+  mu <- c(1.5, 0.3)
+  covariance <- matrix(c(0.5, 0.2, 0.2, 0.4), 2L)
+  set.seed(412)
+  expected <- LibeRation::nm_eta_draws(mu, covariance, 11L)
+  seed <- .Random.seed
+  set.seed(412)
+  expect_identical(.lator_sample_mvn(mu, covariance, 11L), expected)
+  expect_identical(.Random.seed, seed)
+  expect_identical(.lator_sample_mvn(numeric(), NULL, 3L), matrix(numeric(), 3L, 0L))
+  expect_identical(.Random.seed, seed)
+})
+
 test_that("regimen draws reject a materially non-PSD ETA covariance", {
   expect_error(
     .lator_sample_mvn(c(0, 0), matrix(c(1, 2, 2, 1), 2, 2), 10),

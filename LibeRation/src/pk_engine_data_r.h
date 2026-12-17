@@ -162,14 +162,17 @@ Rcpp::NumericMatrix r_api_liberation_mvn_draws(
       covariance_input.ncol() != mean_input.size()) {
     Rcpp::stop("Multivariate-normal draw dimensions are invalid.");
   }
+  if (mean_input.size() == 0) return Rcpp::NumericMatrix(draws, 0);
   const Eigen::VectorXd mean = libertad::r_vector_map(mean_input);
   const Eigen::MatrixXd covariance_source =
     libertad::r_matrix_map(covariance_input);
   const Eigen::MatrixXd covariance = 0.5 * (
     covariance_source + covariance_source.transpose()).eval();
+  if (!mean.allFinite() || !covariance.allFinite()) {
+    Rcpp::stop("ETA covariance eigendecomposition failed.");
+  }
   Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(covariance);
-  if (solver.info() != Eigen::Success || !mean.allFinite() ||
-      !covariance.allFinite()) {
+  if (solver.info() != Eigen::Success) {
     Rcpp::stop("ETA covariance eigendecomposition failed.");
   }
   Eigen::VectorXd values = solver.eigenvalues();

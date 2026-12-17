@@ -1,13 +1,13 @@
 .liber_compatibility_fallback <- function() {
   list(
-    schema = "liber.ecosystem/1", release = "0.9.0-research-beta.17",
+    schema = "liber.ecosystem/1", release = "0.9.0-research-beta.22",
     packages = list(
-      LibeRtAD = list(version = "0.8.1", required = TRUE),
-      LibeRation = list(version = "0.10.6", required = TRUE),
-      LibeRary = list(version = "0.8.1", required = FALSE),
-      LibeRator = list(version = "0.4.0", required = FALSE),
-      LibeRality = list(version = "0.3.0", required = FALSE),
-      LibeRties = list(version = "0.8.3", required = FALSE)
+      LibeRtAD = list(version = "0.8.3", required = TRUE),
+      LibeRation = list(version = "0.10.11", required = TRUE),
+      LibeRary = list(version = "0.8.3", required = FALSE),
+      LibeRator = list(version = "0.4.3", required = FALSE),
+      LibeRality = list(version = "0.3.2", required = FALSE),
+      LibeRties = list(version = "0.8.4", required = FALSE)
     ),
     contracts = list(model = 4L, job = 2L, result = 2L,
                      liberation_workspace = 2L, liberties_queue = 2L)

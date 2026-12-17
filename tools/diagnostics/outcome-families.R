@@ -7,8 +7,8 @@
 #   --output=path/to/new-directory
 #
 # Each build gets one fresh process, sequentially, with a 60-second limit.
-# Four deterministic one-parameter fits per build use no random effects.
-# Each must match its analytic reference. Cross-build comparisons use the
+# Four fixed-effects fits and four fits with a Gaussian random intercept
+# per build must match independent references. Cross-build comparisons use the
 # existing canonical encoder on each full fit, initial objective and decoder
 # result separately, retaining the gate's exact timing exclusions for fits.
 # The output contains baseline.rds and candidate.rds with the package hashes,
@@ -29,6 +29,14 @@ capture_outcomes <- function(lib, label) {
               all(is.finite(actual)), max(abs(actual - expected)) <= tolerance)
   }
 
+  path_mass <- function(dv) {
+    paths <- as.matrix(expand.grid(rep(list(1:2), length(dv))))
+    mass <- apply(paths, 1L, function(s) {
+      prod(ifelse(diff(s) == 0, 0.8, 0.2)) *
+        prod(ifelse(s == dv + 1, 0.9, 0.1))
+    })
+    list(paths = paths, mass = mass, low = paths[, 1L] == 1L)
+  }
   hmm <- function(policy) {
     # The two sequences are complements. With symmetric transitions and
     # emissions their joint likelihood is maximised at initial weight p = 1/2.
@@ -49,14 +57,12 @@ capture_outcomes <- function(lib, label) {
     )
     # Sum all 16 paths per subject. Each path is linear in p, giving the
     # derivatives of -2 log L directly from the likelihood slope L'.
-    paths <- as.matrix(expand.grid(rep(list(1:2), 4L)))
     decoded <- LibeRation::nm_hmm_decode(model, data, method = "all")
     reference <- vapply(split(seq_len(nrow(data)), data$ID), function(rows) {
-      mass <- apply(paths, 1L, function(s) {
-        prod(ifelse(diff(s) == 0, 0.8, 0.2)) *
-          prod(ifelse(s == data$DV[rows] + 1, 0.9, 0.1))
-      })
-      low <- paths[, 1L] == 1L
+      paths_for_subject <- path_mass(data$DV[rows])
+      paths <- paths_for_subject$paths
+      mass <- paths_for_subject$mass
+      low <- paths_for_subject$low
       weight <- mass * ifelse(low, p, 1 - p)
       likelihood <- sum(weight)
       slope <- sum(ifelse(low, mass, -mass)) / likelihood
@@ -93,6 +99,86 @@ capture_outcomes <- function(lib, label) {
     list(model = model, data = data, expected = expected, optimum = optimum)
   }
 
+  mixed <- function(family, fixture, policy) {
+    # One shared random intercept per subject, fixed variance. The HMM
+    # intercept acts on the initial log odds, the TTE intercept on log hazard.
+    data <- fixture$data
+    subjects <- split(data, data$ID)
+    n <- length(subjects)
+    variance <- 0.16
+    hidden <- family == "HMM"
+    theta <- if (hidden) 0.7 else log(0.4)
+    model <- LibeRation::nm_model(
+      INPUT = names(data), ADVAN = 1L, NUMERICAL_MODE = policy,
+      PRED = if (hidden) "CL=1; V=1; S1=V; F=0" else
+        "HAZ=exp(THETA(1)+ETA(1)); CL=1; V=1; S1=V; F=HAZ",
+      ERROR = if (hidden) paste("I1=1/(1+exp(-THETA(1)-ETA(1))); I2=1-I1",
+        "STAY=0.8; SWITCH=0.2; E1=ifelse(DV==0,0.9,0.1); E2=1-E1", sep = "\n") else
+        fixture$model$ERROR,
+      THETAS = data.frame(THETA = 1L, Value = theta, LOWER = -5, UPPER = 2),
+      OMEGAS = data.frame(OMEGA = 1L, Value = variance, FIX = TRUE),
+      HMM_CONFIG = if (hidden) fixture$model$HMM_CONFIG,
+      OUTCOMES = if (!hidden) LibeRation::nm_outcome("tte", prediction = "HAZ")
+    )
+    # Each function returns log likelihood and its first two derivatives
+    # with respect to theta + eta. No shared AD or quadrature implementation.
+    contributions <- lapply(subjects, function(subject) {
+      if (hidden) {
+        paths <- path_mass(subject$DV)
+        a <- sum(paths$mass[paths$low])
+        b <- sum(paths$mass[!paths$low])
+        function(x) {
+          p <- plogis(x)
+          prob <- a * p + b * (1 - p)
+          first <- (a - b) * p * (1 - p) / prob
+          list(value = log(prob), first = first, second = first * (1 - 2 * p - first))
+        }
+      } else {
+        time <- max(subject$TIME)
+        event <- sum(subject$DV)
+        function(x) list(value = event * x - time * exp(x),
+                         first = event - time * exp(x), second = -time * exp(x))
+      }
+    })
+    eta <- seq(-0.12, 0.12, length.out = n)
+    score <- LibeRation::nm_objective(model, data, eta = matrix(eta, ncol = 1L),
+                                      gradient = TRUE, hessian = TRUE)
+    terms <- vapply(seq_len(n), function(i) {
+      unlist(contributions[[i]](theta + eta[i]))
+    }, numeric(3))
+    g <- -2 * terms[2L, ]
+    h <- -2 * terms[3L, ]
+    check(score$value, sum(-2 * terms[1L, ] + eta^2 / variance + log(variance)))
+    check(score$gradient, c(sum(g), g + 2 * eta / variance,
+                            n / variance - sum(eta^2) / variance^2))
+    cross <- -2 * eta / variance^2
+    expected <- rbind(c(sum(h), h, 0), cbind(h, diag(h + 2 / variance), cross),
+                      c(0, cross, 2 * sum(eta^2) / variance^3 - n / variance^2))
+    stopifnot(identical(dim(score$hessian), dim(expected)))
+    check(score$hessian, expected)
+
+    # Integrate over 12 standard deviations either side of zero. The engine
+    # omits the Gaussian normalising constant from the random-effect prior.
+    objective <- function(b) sum(vapply(contributions, function(term) {
+      integrand <- function(z) exp(term(b + sqrt(variance) * z)$value - z^2 / 2)
+      -2 * log(integrate(integrand, -12, 12, rel.tol = 1e-12)$value)
+    }, numeric(1)))
+    oracle <- optimize(objective, c(-5, 2), tol = 1e-10)
+    fit <- LibeRation::nm_est(model, data, method = "GQ", numerical_mode = policy,
+      gq_order = 17L, maxit = 35L, tolerance = 1e-9, collect_output = FALSE, n_cores = 1L)
+    stopifnot(inherits(fit, "nm_fit"), identical(fit$numerical_mode, policy),
+              isTRUE(fit$convergence == 0L), length(fit$eta) == n)
+    check(fit$theta, oracle$minimum, 1e-5)
+    check(fit$objective, oracle$objective, 1e-8)
+    check(fit$omega, variance)
+    modes <- vapply(contributions, function(term) {
+      uniroot(function(z) term(fit$theta + z)$first - z / variance,
+              c(-3, 3), tol = 1e-12)$root
+    }, numeric(1))
+    check(fit$eta, modes, 1e-5)
+    list(score = score, fit = fit)
+  }
+
   records <- list()
   families <- list(HMM = hmm, TTE = tte)
   for (policy in c("nonmem_compatibility", "liber_optimized")) {
@@ -119,6 +205,11 @@ capture_outcomes <- function(lib, label) {
                       id, fit$theta, fit$objective))
       records[[id]] <- lapply(list(score = score, decoded = fixture$decoded, fit = fit),
                               .liber_extended_encode)
+      mixed_id <- paste0("mixed/", id)
+      message("Checking ", mixed_id)
+      random <- mixed(family, fixture, policy)
+      records[[mixed_id]] <- lapply(random, .liber_extended_encode)
+      message("Reference checks passed for ", mixed_id)
     }
   }
   stopifnot(identical(build, .liber_extended_provenance(lib, label)))
@@ -157,7 +248,7 @@ main <- function(args) {
   candidate <- capture(libs[[2L]], "candidate")
   stopifnot(identical(baseline$build$environment, candidate$build$environment),
             identical(names(baseline$records), names(candidate$records)),
-            length(baseline$records) == 4L)
+            length(baseline$records) == 8L)
   differences <- vapply(names(baseline$records), function(id) {
     .liber_extended_first_difference(baseline$records[[id]], candidate$records[[id]])
   }, character(1))

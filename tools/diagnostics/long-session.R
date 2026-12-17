@@ -16,8 +16,31 @@ stress_worker <- function(config) {
           file.path(config$output, "inputs.rds"))
 
   # Enable forced collections only during each fixture, not during comparison.
-  run <- function(method) {
-    id <- paste0("scenario/advan13/", method, "/liber_optimized")
+  # Interleave ODE fits with a full covariance, random effects on different
+  # occasions and a change of policy, dimensions and sampling algorithm.
+  ids <- c("scenario/advan13/IMP/liber_optimized",
+           "scenario/advan13/FOCEI/liber_optimized")
+  if (identical(config$workload, "mixed")) {
+    ids <- c(ids[1], "covariance/GQ/nonmem_compatibility",
+             "scenario/iov/SAEM/liber_optimized", ids[2],
+             "scenario/full-omega/IMP/nonmem_compatibility",
+             "parallel2/FOCEI/liber_optimized")
+  }
+  reference <- NULL
+  if (!is.null(config$reference)) {
+    .liber_extended_assert_evidence_path(config$reference)
+    gold <- readRDS(config$reference)
+    .liber_extended_validate(gold, .liber_extended_manifest(getwd(), names(cases)))
+    stopifnot(!length(gold$integrity_failures), is.null(gold$active_case),
+              identical(gold$provenance$environment, build$environment),
+              all(ids %in% names(gold$records)))
+    reference <- gold$records[ids]
+    rm(gold)
+  }
+  run <- function(id) {
+    parts <- strsplit(id, "/", fixed = TRUE)[[1L]]
+    policy <- tail(parts, 1L)
+    method <- parts[length(parts) - 1L]
     warnings <- list()
     set.seed(seed)
     if (config$gc_step) gctorture2(config$gc_step)
@@ -26,16 +49,16 @@ stress_worker <- function(config) {
       invokeRestart("muffleWarning")
     }), finally = if (config$gc_step) gctorture(FALSE))
     stopifnot(inherits(fit, "nm_fit"), identical(fit$method, method),
-              identical(fit$numerical_mode, "liber_optimized"), length(fit$objective) == 1L)
+              identical(fit$numerical_mode, policy), length(fit$objective) == 1L)
     for (field in c("objective", "theta", "sigma", "omega", "eta")) {
       x <- fit[[field]]
       stopifnot(is.numeric(x), length(x) > 0L, all(is.finite(x)))
     }
-    if (method == "IMP") {
+    if (identical(id, "scenario/advan13/IMP/liber_optimized")) {
       m <- fit$diagnostics$native_weighted_mstep
       stopifnot(isTRUE(m$successes == 2L), isTRUE(m$fallbacks == 0L),
                 isTRUE(m$persistent_optimizer_state))
-    } else {
+    } else if (identical(id, "scenario/advan13/FOCEI/liber_optimized")) {
       o <- fit$diagnostics$optimizer
       eta <- fit$diagnostics$eta_convergence
       stopifnot(identical(o$objective_backend, "persistent-cpp-population-objective"),
@@ -46,15 +69,20 @@ stress_worker <- function(config) {
   }
 
   first <- list()
-  for (cycle in seq_len(config$cycles)) for (method in c("IMP", "FOCEI")) {
-    label <- sprintf("%02d-%s", cycle, method)
+  for (cycle in seq_len(config$cycles)) for (id in ids) {
+    key <- if (length(ids) == 2L) strsplit(id, "/", fixed = TRUE)[[1L]][3L] else
+      gsub("/", "-", id, fixed = TRUE)
+    label <- sprintf("%02d-%s", cycle, key)
     message("START ", label, " pid=", Sys.getpid())
     started <- proc.time()[["elapsed"]]
-    record <- run(method)
+    record <- run(id)
     elapsed <- proc.time()[["elapsed"]] - started
-    if (cycle == 1L) first[[method]] <- record
-    difference <- .liber_extended_first_difference(first[[method]], record)
+    if (cycle == 1L) first[[id]] <- record
+    difference <- .liber_extended_first_difference(first[[id]], record)
     saveRDS(record, file.path(config$output, paste0(label, ".rds")))
+    if (!is.null(reference) && !identical(record, reference[[id]]))
+      stop("Frozen reference mismatch for ", label, " at ",
+           .liber_extended_first_difference(reference[[id]], record))
     rm(record)
     # Only the first canonical records remain live, never fits or native state.
     heap <- gc(full = TRUE)
@@ -107,7 +135,8 @@ supervise <- function(config, worker = stress_worker) {
 main <- function(args) {
   usage <- paste("Rscript --vanilla tools/diagnostics/long-session.R",
                  "--library=<isolated-library> --output=<new-directory>",
-                 "[--cycles=2] [--gc-step=0] [--seconds=600] [--memory-mb=8192]")
+                 "[--cycles=2] [--gc-step=0] [--seconds=600] [--memory-mb=8192]",
+                 "[--workload=advan13|mixed] [--reference=<extended-reference.rds>]")
   if (identical(args, "--help")) return(cat(usage,
     "\nEach cycle runs optimized ADVAN13 IMP and FOCEI in the same worker.",
     "\nUse --gc-step=100 for forced collection every 100 allocations during fits.",
@@ -115,7 +144,8 @@ main <- function(args) {
   keys <- sub("^--([^=]+)=.*$", "\\1", args)
   if (any(!grepl("^--[^=]+=.+$", args)) || anyDuplicated(keys) ||
       !all(c("library", "output") %in% keys) ||
-      !all(keys %in% c("library", "output", "cycles", "gc-step", "seconds", "memory-mb"))) {
+      !all(keys %in% c("library", "output", "cycles", "gc-step", "seconds", "memory-mb",
+                       "workload", "reference"))) {
     stop(usage, call. = FALSE)
   }
   opts <- as.list(setNames(sub("^--[^=]+=", "", args), keys))
@@ -126,7 +156,10 @@ main <- function(args) {
       stop("--", key, " must be an integer in ", low, "..", high)
     as.integer(x)
   }
-  config <- list(library = normalizePath(opts$library, mustWork = TRUE),
+  workload <- if (is.null(opts$workload)) "advan13" else opts$workload
+  if (!workload %in% c("advan13", "mixed")) stop("Unknown workload.")
+  config <- list(library = normalizePath(opts$library, mustWork = TRUE), workload = workload,
+                 reference = if (!is.null(opts$reference)) normalizePath(opts$reference, mustWork = TRUE),
                  cycles = limit("cycles", 2L, 2L, 20L), gc_step = limit("gc-step", 0L, 0L, 100000L),
                  seconds = limit("seconds", 600L, 1L, 7200L),
                  memory_mb = limit("memory-mb", 8192L, 128L, 32768L))

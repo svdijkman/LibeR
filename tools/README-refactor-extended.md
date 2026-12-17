@@ -248,6 +248,7 @@ either verdict.
 ```powershell
 Rscript --vanilla tools/diagnostics/outcome-families.R --baseline-library="<baseline-library>" --candidate-library="<candidate-library>" --output="<new-outcome-directory>"
 Rscript --vanilla tools/diagnostics/long-session.R --library="<candidate-library>" --output="<new-session-directory>" --cycles=2 --gc-step=100 --seconds=1500 --memory-mb=8192
+Rscript --vanilla tools/diagnostics/long-session.R --library="<candidate-library>" --output="<new-mixed-directory>" --workload=mixed --reference="<extended-reference.rds>" --cycles=3 --gc-step=100 --seconds=2400 --memory-mb=4096
 ```
 
 The first command checks two small outcome models under both numerical
@@ -255,8 +256,12 @@ policies. It sums all 16 hidden-state paths per subject for the HMM and
 uses a constant-hazard likelihood with right censoring for time-to-event
 data. Both have independent objective, derivative and optimum checks.
 The HMM also checks smoothed probabilities and the most likely path.
-It then compares the canonical results from the two builds. These models
-have no random effects.
+Four additional fits add a Gaussian random intercept of fixed variance
+to the initial state log odds or log hazard. Analytical joint gradients
+and Hessians are checked at nonzero ETAs. Adaptive integration over the
+Gaussian intercept, scalar minimisation and subject score roots provide
+independent targets for the marginal fit and conditional modes. The two
+builds must agree on all eight canonical records.
 
 The second command alternates optimised ADVAN13 IMP and FOCEI fits in
 one supervised R process. The same seed is restored before every fit.
@@ -267,6 +272,13 @@ memory overrun and saves its verdict in `supervisor.rds`. See `progress.log`
 for the per-fit measurements after garbage collection. Short-lived peaks
 can escape sampling. Allocator caches can keep pages resident after a fit,
 so RSS alone cannot establish a leak or prove that every tape was released.
+
+The third command alternates the ADVAN13 fits with GQ covariance, SAEM
+with interoccasion variability, full-OMEGA IMP and two-worker FOCEI.
+`--reference` also compares every record with the saved fresh-process
+reference under its original fixture and environment. A failure retains
+the record on disk and stops the run. Use a new output directory for each
+diagnostic.
 
 ## Release entry point
 

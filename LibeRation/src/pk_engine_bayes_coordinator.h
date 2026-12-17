@@ -2,7 +2,7 @@
 // Internal fragment included inside namespace liberation by pk_engine.cpp.
 // The caller supplies the existing R RNG; draw order, distributions, proposal
 // schedules, MU updates, OMEGA Gibbs steps and subject reductions are unchanged.
-BayesSampleResult StochasticEtaCollection::bayes_sample_native(
+BayesSampleResult NativeStochasticContext::bayes_sample_native(
       const StochasticBayesMap& map, const StochasticMuConfig& mu, int n_burn, int n_sample, int n_thin,
       double step_scale, double eta_step, bool adapt,
       const std::string& outer_kernel, int adaptive_start,
@@ -13,6 +13,7 @@ BayesSampleResult StochasticEtaCollection::bayes_sample_native(
       double eta_parameter_refresh, double eta_low_acceptance,
       bool gibbs_omega,
       const StochasticRuntime& runtime) {
+    require_owner();
     if (n_burn < 0 || n_sample < 1 || n_thin < 1 ||
         !std::isfinite(step_scale) || step_scale <= 0.0 ||
         !std::isfinite(eta_step) || eta_step <= 0.0 ||

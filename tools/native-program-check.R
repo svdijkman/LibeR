@@ -60,6 +60,6 @@ expected <- normalizePath(file.path(root, liber_validate_native_contracts(manife
                           winslash = "/", mustWork = TRUE)
 if (length(setdiff(expected, all_compiled))) stop("Native contract manifest coverage drifted.")
 message("Every R-independent contract has standalone compile/runtime coverage (",
-        length(expected), " files). The ", length(manifest$r_coupled_members),
-        " R-coupled member kernels are intentionally not in that category.")
+        length(expected), " files).")
+source(file.path(root, "tools", "native-build-check.R"), local = TRUE)
 })

@@ -200,7 +200,7 @@ class NativeGqCoordinator {
     std::vector<Matrix> roots(static_cast<std::size_t>(subjects));
     if (adaptive_) {
       Matrix starts = Matrix::Zero(subjects, n_eta);
-      const LaplaceProposalResult proposal = context_->laplace_proposal_native(
+      const LaplaceProposalResult proposal = context_->native().laplace_proposal_native(
         parameters, ConstMatrixView(starts.data(), starts.rows(), starts.cols()),
         eta_maxit_, tolerance_, [] { Rcpp::checkUserInterrupt(); });
       modes = proposal.modes;
@@ -226,7 +226,7 @@ class NativeGqCoordinator {
       std::fill(roots.begin(), roots.end(), root);
     }
     ++proposal_refreshes_;
-    NativeGqEvaluation result = context_->quadrature(
+    NativeGqEvaluation result = context_->native().quadrature(
       parameters, nodes_, log_measure_, measure_sign_, modes, roots, gradient,
       [] { Rcpp::checkUserInterrupt(); });
     node_evaluations_ += result.node_evaluations;

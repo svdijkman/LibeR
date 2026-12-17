@@ -2,10 +2,11 @@
 // Internal fragment included inside namespace liberation by pk_engine.cpp.
 // Retaping, safeguarded restarts, accepted curvature and root construction
 // remain one operation so that no stale curvature can cross this interface.
-LaplaceProposalResult StochasticEtaCollection::laplace_proposal_native(
+LaplaceProposalResult NativeStochasticContext::laplace_proposal_native(
       const StochasticBayesParameters& native_parameters,
       const ConstMatrixView& starts, int maxit, double tolerance,
       const std::function<void()>& interrupt) {
+    require_owner();
     validate_stochastic_parameters_native(
       ConstVectorView<double>(native_parameters.theta.data(), native_parameters.theta.size()),
       starts,

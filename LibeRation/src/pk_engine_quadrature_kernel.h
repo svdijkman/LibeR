@@ -2,11 +2,12 @@
 // coordinator policies remain in pk_engine_quadrature.h.
 // Internal fragment included inside namespace liberation by pk_engine.cpp.
 
-NativeGqEvaluation StochasticEtaCollection::quadrature(
+NativeGqEvaluation NativeStochasticContext::quadrature(
       const StochasticBayesParameters& parameters, const Matrix& nodes,
       const Vector& log_measure, const Vector& measure_sign,
       const Matrix& modes, const std::vector<Matrix>& roots,
       bool gradient, const std::function<void()>& interrupt) {
+    require_owner();
     const Eigen::Index draws = nodes.rows();
     if (draws < 1 || nodes.cols() != n_eta_ ||
         log_measure.size() != draws || measure_sign.size() != draws ||

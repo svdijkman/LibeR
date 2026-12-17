@@ -24,23 +24,32 @@ liber_native_contract_manifest <- function() {
           "pk_engine_stochastic_support.h", "pk_engine_subject_pool.h",
           "pk_engine_weighted_support.h", "pk_engine_nonparametric.h"
         )
+      ),
+      stochastic = list(
+        sources = "LibeRation/tests/native/stochastic-boundaries.cpp",
+        include_directories = c("LibeRtAD/inst/include", "LibeRation/src"),
+        headers = c(
+          "pk_engine_stochastic_context_native.h",
+          "pk_engine_stochastic_transitions.h", "pk_engine_laplace_proposal.h",
+          "pk_engine_bayes_coordinator.h", "pk_engine_quadrature_kernel.h"
+        )
       )
     ),
-    # These are out-of-line members of an R-coupled context, not standalone
-    # components. Retaping can reach R through that context even when a member
-    # body has no direct R API call. This classification must not imply otherwise.
-    r_coupled_members = file.path("LibeRation/src", c(
-      "pk_engine_stochastic_transitions.h", "pk_engine_laplace_proposal.h",
-      "pk_engine_bayes_coordinator.h", "pk_engine_quadrature_kernel.h"
-    ))
+    # The production adapter binds the serial recording and RNG ports to R.
+    r_adapters = "LibeRation/src/pk_engine_stochastic_eta_context.h"
   )
 }
 
 liber_native_contracts <- function(root) {
   manifest <- liber_native_contract_manifest()
-  headers <- manifest$standalone$numerical$headers
-  manifest$standalone$numerical$headers <- stats::setNames(
-    file.path("LibeRation/src", headers), headers)
+  for (name in c("numerical", "stochastic")) {
+    headers <- manifest$standalone[[name]]$headers
+    manifest$standalone[[name]]$headers <- stats::setNames(
+      file.path("LibeRation/src", headers), headers)
+  }
+  manifest$standalone$stochastic$headers <- c(
+    manifest$standalone$stochastic$headers,
+    "LibeRtAD/eigen_solver_native.hpp" = "LibeRtAD/inst/include/LibeRtAD/eigen_solver_native.hpp")
   liber_validate_native_contracts(manifest, root)
   manifest
 }
@@ -74,8 +83,8 @@ liber_validate_native_contracts <- function(manifest, root) {
     }
     expected <- c(expected, unname(unit$headers), unit$sources[-1L])
   }
-  if (length(intersect(expected, manifest$r_coupled_members))) {
-    stop("An R-coupled member cannot be classified as R-independent.", call. = FALSE)
+  if (length(intersect(expected, manifest$r_adapters))) {
+    stop("An R adapter cannot be classified as R-independent.", call. = FALSE)
   }
   invisible(unique(expected))
 }

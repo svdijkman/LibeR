@@ -25,9 +25,7 @@ check_r("LibeRties/R/executor-runtime.R", c(ui, "httr", "plumber"),
 source(file.path(root, "tools", "native-contracts.R"), local = TRUE)
 native_manifest <- liber_native_contracts(root)
 native_contracts <- liber_validate_native_contracts(native_manifest, root)
-# R-coupled members intentionally receive only the local direct-call check.
-# Their type/lifetime/retaping dependencies are NOT claimed to be R-independent.
-for (path in c(native_contracts, native_manifest$r_coupled_members)) {
+for (path in native_contracts) {
   code <- paste(readLines(file.path(root, path), warn = FALSE), collapse = "\n")
   code <- gsub("(?s)/\\*.*?\\*/|//[^\\n]*", "", code, perl = TRUE)
   if (grepl("Rcpp::|\\bSEXP\\b|\\bR_xlen_t\\b|\\bR::|\\bRf_|\\bR_(Preserve|Release)Object", code, perl = TRUE) ||
@@ -38,9 +36,9 @@ for (path in c(native_contracts, native_manifest$r_coupled_members)) {
 # A manifest entry cannot silently bypass its acceptance source. This negative
 # fixture is in-memory and does not alter a production header or test.
 invalid_manifest <- native_manifest
-invalid_manifest$standalone$numerical$headers <- c(
-  invalid_manifest$standalone$numerical$headers,
-  "pk_engine_bayes_coordinator.h" = "LibeRation/src/pk_engine_bayes_coordinator.h")
+invalid_manifest$standalone$stochastic$headers <- c(
+  invalid_manifest$standalone$stochastic$headers,
+  "pk_engine_stochastic_eta_context.h" = "LibeRation/src/pk_engine_stochastic_eta_context.h")
 if (!inherits(tryCatch(liber_validate_native_contracts(invalid_manifest, root),
                       error = identity), "error")) {
   stop("Native-contract coverage guard failed its negative test.", call. = FALSE)
@@ -94,10 +92,17 @@ for (name in c("pk_engine_stochastic_eta_context.h", "pk_engine_weighted_eta_con
     "pk_engine_stochastic_eta_context.h" = "StochasticEtaCollection",
     "pk_engine_weighted_eta_context.h" = "WeightedEtaCollection",
     "pk_engine_saem_context.h" = "SaemFixedEtaCollection")
+  shutdown <- switch(class_name,
+    StochasticEtaCollection = {
+      native <- readLines(file.path(root, "LibeRation/src/pk_engine_stochastic_context_native.h"),
+                          warn = FALSE)
+      any(grepl("~StochasticEtaCollection() { native_.reset(); }", context, fixed = TRUE)) &&
+        any(grepl("~NativeStochasticContext() { subject_pool_.reset(); }", native, fixed = TRUE))
+    },
+    WeightedEtaCollection = any(grepl("subject_pool_.reset();", context, fixed = TRUE)),
+    SaemFixedEtaCollection = TRUE)
   if (!identical(first_cpp_data_member(context, class_name),
-                 "RSubjectExecutionLease subject_lease_;") ||
-      (name != "pk_engine_saem_context.h" &&
-       !any(grepl("subject_pool_.reset();", context, fixed = TRUE)))) {
+                 "RSubjectExecutionLease subject_lease_;") || !shutdown) {
     stop("Persistent context must release its input lease last and join its workers: ",
          name, call. = FALSE)
   }

@@ -36,12 +36,21 @@ class NativeSubjectPool {
   explicit NativeSubjectPool(int workers)
       : workers_(std::max(1, workers)), errors_(static_cast<std::size_t>(workers_)) {
     threads_.reserve(static_cast<std::size_t>(workers_));
-    for (int worker = 0; worker < workers_; ++worker) {
-      threads_.emplace_back([this, worker]() { worker_loop(worker); });
+    try {
+      for (int worker = 0; worker < workers_; ++worker) {
+        threads_.emplace_back([this, worker]() { worker_loop(worker); });
+      }
+    } catch (...) {
+      // A partially constructed pool has no destructor to join its workers.
+      shutdown();
+      throw;
     }
   }
 
-  ~NativeSubjectPool() {
+  ~NativeSubjectPool() { shutdown(); }
+
+ private:
+  void shutdown() {
     {
       std::lock_guard<std::mutex> lock(mutex_);
       stopping_ = true;
@@ -53,6 +62,7 @@ class NativeSubjectPool {
     }
   }
 
+ public:
   NativeSubjectPool(const NativeSubjectPool&) = delete;
   NativeSubjectPool& operator=(const NativeSubjectPool&) = delete;
 
@@ -82,6 +92,7 @@ class NativeSubjectPool {
       }
       count_ = count;
       task_ = std::forward<Function>(function);
+      if (!task_) throw std::invalid_argument("Empty native subject task.");
       cppad_task_ = cppad;
       std::fill(errors_.begin(), errors_.end(), std::exception_ptr());
       active_ = workers_;
@@ -96,6 +107,7 @@ class NativeSubjectPool {
     {
       std::unique_lock<std::mutex> lock(mutex_);
       finished_.wait(lock, [this]() { return active_ == 0; });
+      task_ = nullptr;
     }
     if (cppad) {
       cppad_subject_parallel_dispatches.fetch_sub(1, std::memory_order_release);
@@ -132,24 +144,33 @@ class NativeSubjectPool {
         });
         if (stopping_) return;
         observed_generation = generation_;
-        task = task_;
         count = count_;
         cppad = cppad_task_;
+        try {
+          task = task_;
+        } catch (...) {
+          // A task copy can allocate. Propagate failure through the same
+          // completion barrier as a failure inside the objective.
+          errors_[static_cast<std::size_t>(worker)] = std::current_exception();
+        }
       }
       try {
-        if (cppad) cppad_subject_thread_number =
-          static_cast<std::size_t>(worker + 1);
-        const std::size_t begin = count * static_cast<std::size_t>(worker) /
-          static_cast<std::size_t>(workers_);
-        const std::size_t end = count * static_cast<std::size_t>(worker + 1) /
-          static_cast<std::size_t>(workers_);
-        for (std::size_t subject = begin; subject < end; ++subject) {
-          task(subject);
+        if (task) {
+          if (cppad) cppad_subject_thread_number =
+            static_cast<std::size_t>(worker + 1);
+          const std::size_t begin = count * static_cast<std::size_t>(worker) /
+            static_cast<std::size_t>(workers_);
+          const std::size_t end = count * static_cast<std::size_t>(worker + 1) /
+            static_cast<std::size_t>(workers_);
+          for (std::size_t subject = begin; subject < end; ++subject) {
+            task(subject);
+          }
         }
       } catch (...) {
         errors_[static_cast<std::size_t>(worker)] = std::current_exception();
       }
       cppad_subject_thread_number = 0U;
+      task = nullptr;
       {
         std::lock_guard<std::mutex> lock(mutex_);
         --active_;
@@ -158,8 +179,3 @@ class NativeSubjectPool {
     }
   }
 };
-
-// Persistent subject collection for stochastic estimators. Dynamic
-// observations/covariates are installed once and parameter/ETA point buffers
-// are reused across iterations. This is restricted to stable, non-retaping
-// optimized contexts by the R coordinator.

@@ -3,7 +3,7 @@
 // Random draws are explicit input views; this service never advances an RNG.
 // Subject order, proposals, acceptance arithmetic and parallel reductions are
 // identical in the reference and fused routes retained below.
-StochasticTransitionResult StochasticEtaCollection::metropolis_native(
+StochasticTransitionResult NativeStochasticContext::metropolis_native(
       const StochasticBayesParameters& native_parameters,
       const ConstMatrixView& eta_input,
       const std::vector<ConstMatrixView>& roots,
@@ -12,7 +12,19 @@ StochasticTransitionResult StochasticEtaCollection::metropolis_native(
       int steps, double scale, bool use_current, const ConstVectorView<double>& supplied,
       bool independent, double proposal_df, const ConstVectorView<double>& proposal_scales,
       const std::function<void()>& interrupt) {
-  const bool student_t = independent && std::isfinite(proposal_df);
+    require_owner();
+    validate_dimensions(native_parameters, eta_input);
+    const bool student_t = independent && std::isfinite(proposal_df);
+    if (steps < 1 || steps > std::numeric_limits<int>::max() / subjects() ||
+        roots.size() != tapes_.size() || normals.ncol() != n_eta_ ||
+        normals.nrow() != subjects() * steps ||
+        log_uniforms.size() != static_cast<std::size_t>(normals.nrow()) ||
+        (use_current && supplied.size() != tapes_.size()) ||
+        (independent && (modes.nrow() != subjects() || modes.ncol() != n_eta_ ||
+                         precisions.size() != tapes_.size())) ||
+        (student_t && proposal_scales.size() != log_uniforms.size())) {
+      throw std::invalid_argument("Inconsistent stochastic transition inputs.");
+    }
     if (fused_enabled_) {
       const std::size_t subjects = tapes_.size();
       Matrix eta_native(eta_input.nrow(), eta_input.ncol());

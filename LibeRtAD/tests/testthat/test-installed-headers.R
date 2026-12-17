@@ -8,6 +8,8 @@ test_that("the bundled CppAD and Eigen public headers are installed", {
   expect_true(file.exists(file.path(include, "unsupported", "Eigen", "MatrixFunctions")))
   expect_true(file.exists(file.path(include, "LibeRtAD", "eigen.hpp")))
   expect_true(file.exists(file.path(include, "LibeRtAD", "eigen_r.hpp")))
+  expect_true(file.exists(file.path(include, "LibeRtAD", "eigen_solver.hpp")))
+  expect_true(file.exists(file.path(include, "LibeRtAD", "eigen_solver_native.hpp")))
   expect_true(file.exists(file.path(include, "LibeRtAD", "program_ir.hpp")))
   expect_true(file.exists(file.path(include, "LibeRtAD", "program.hpp")))
   expect_true(file.exists(file.path(include, "LibeRtAD", "program_native.hpp")))

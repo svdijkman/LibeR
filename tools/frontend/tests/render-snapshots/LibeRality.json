@@ -317,6 +317,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -341,6 +342,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -1371,6 +1373,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -1395,6 +1398,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -2425,6 +2429,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -2449,6 +2454,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -3635,6 +3641,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -3659,6 +3666,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -4488,6 +4496,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -4512,6 +4521,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -4891,6 +4901,7 @@
                                                       {
                                                         "type": "label",
                                                         "props": {
+                                                          "htmlFor": "test-workbench-criterion-objectives",
                                                           "children": "Design criterion"
                                                         }
                                                       },
@@ -4915,6 +4926,7 @@
                                                 {
                                                   "type": "select",
                                                   "props": {
+                                                    "id": "test-workbench-criterion-objectives",
                                                     "onChange": "[function]",
                                                     "children": []
                                                   }
@@ -5739,6 +5751,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -5763,6 +5776,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -6548,6 +6562,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -6572,6 +6587,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -7421,6 +7437,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -7445,6 +7462,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -8348,6 +8366,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -8372,6 +8391,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -9299,6 +9319,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -9323,6 +9344,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -10505,6 +10527,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -10529,6 +10552,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }
@@ -11767,6 +11791,7 @@
                                       {
                                         "type": "label",
                                         "props": {
+                                          "htmlFor": "test-workbench-criterion-sidebar",
                                           "children": "Design criterion"
                                         }
                                       },
@@ -11791,6 +11816,7 @@
                                 {
                                   "type": "select",
                                   "props": {
+                                    "id": "test-workbench-criterion-sidebar",
                                     "onChange": "[function]",
                                     "children": []
                                   }

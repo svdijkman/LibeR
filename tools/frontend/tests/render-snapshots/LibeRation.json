@@ -132,6 +132,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -2752,6 +2753,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": true,
                                 "onChange": "[function]"
                               }
@@ -5372,6 +5374,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -5964,6 +5967,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -6656,6 +6660,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -9435,6 +9440,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -12214,6 +12220,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -14993,6 +15000,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -17772,6 +17780,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }
@@ -20392,6 +20401,7 @@
                               "type": "input",
                               "props": {
                                 "type": "checkbox",
+                                "aria-label": "Dark mode",
                                 "checked": false,
                                 "onChange": "[function]"
                               }

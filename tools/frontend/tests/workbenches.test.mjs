@@ -8,6 +8,36 @@ import {analyze} from 'eslint-scope';
 import {root,workbenches} from '../build.mjs';
 import {harness,fingerprint,scenarios,patchSequence,canonical} from './harness.mjs';
 
+// Snapshot updates must not approve an unbound label or a duplicate target.
+// The objectives tab renders the same picker in the sidebar and main panel.
+function checkSelectLabels(tree, pkg, scenario) {
+  const expected = [];
+  if (pkg === 'LibeRality') {
+    expected.push('Design criterion');
+    if (scenario === 'tab-objectives') expected.push('Design criterion');
+  }
+  if (pkg === 'LibeRator') expected.push('Medication', 'Population model');
+  if (!expected.length) return;
+
+  const nodes = [];
+  function visit(node) {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node?.props) return;
+    nodes.push(node);
+    visit(node.props.children);
+  }
+  visit(tree);
+  const labels = nodes.filter(n => n.type === 'label' && expected.includes(n.props.children));
+  assert.deepEqual(labels.map(n => n.props.children).sort(), expected);
+  const ids = labels.map(n => n.props.htmlFor);
+  assert.equal(new Set(ids).size, ids.length, 'Each picker needs its own label target');
+  for (const id of ids) {
+    assert.ok(typeof id === 'string' && id.trim(), 'Missing htmlFor');
+    const targets = nodes.filter(n => n.props.id === id);
+    assert.deepEqual(targets.map(n => n.type), ['select'], 'Expected one select for ' + id);
+  }
+}
+
 function files(directory){return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?files(path.join(directory,entry.name)):[path.join(directory,entry.name)]);}
 for(const [pkg,widget] of Object.entries(workbenches)) {
   test(pkg+': explicit imports and acyclic module dependencies',()=>{
@@ -29,6 +59,7 @@ for(const [pkg,widget] of Object.entries(workbenches)) {
     const fixture=JSON.parse(fs.readFileSync(new URL('./render-baseline.json',import.meta.url)))[pkg][scenario.name];
     const app=harness(source,scenario.overrides,scenario.dark);
     const tree=app.render({inputId:'test-workbench',...scenario.props});
+    checkSelectLabels(tree, pkg, scenario.name);
     const snapshot=JSON.parse(fs.readFileSync(new URL('./render-snapshots/'+pkg+'.json',import.meta.url)))[scenario.name];
     assert.deepEqual(canonical(tree),snapshot.render,'Inspectable render snapshot changed');
     assert.equal(fingerprint(snapshot.render),fixture.render,'Snapshot and fingerprint disagree');

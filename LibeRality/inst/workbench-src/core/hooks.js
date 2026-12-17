@@ -5,21 +5,35 @@ import { val } from "./values.js";
 
   function useDialogFocus(onClose) {
     var dialog = React.useRef(null), close = React.useRef(onClose);
+    // Capture the opener before React applies autoFocus to a child on mount.
+    var opener = React.useRef(document.activeElement);
     close.current = onClose;
-    React.useEffect(function () {
-      var prior = document.activeElement, node = dialog.current;
-      function items() { return node ? Array.prototype.slice.call(node.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')) : []; }
+    React.useLayoutEffect(function () {
+      var node = dialog.current, prior = opener.current;
+      if (!node) return;
+      function items() {
+        return Array.from(node.querySelectorAll("button,input,select,textarea,a[href],summary,[tabindex]"))
+          .filter(function (item) {
+            return item.tabIndex >= 0 && !item.matches(":disabled") &&
+              item.getClientRects().length && window.getComputedStyle(item).visibility === "visible";
+          });
+      }
       function keydown(event) {
+        if (event.defaultPrevented) return;
         if (event.key === "Escape") { event.preventDefault(); close.current(); return; }
-        if (event.key !== "Tab" || !node) return;
+        if (event.key !== "Tab") return;
         var candidates = items();
         if (!candidates.length) { event.preventDefault(); node.focus(); return; }
         if (event.shiftKey && document.activeElement === candidates[0]) { event.preventDefault(); candidates[candidates.length - 1].focus(); }
         else if (!event.shiftKey && document.activeElement === candidates[candidates.length - 1]) { event.preventDefault(); candidates[0].focus(); }
       }
-      document.addEventListener("keydown", keydown);
-      window.setTimeout(function () { var candidates = items(); (candidates[0] || node).focus(); }, 0);
-      return function () { document.removeEventListener("keydown", keydown); if (prior && prior.focus) prior.focus(); };
+      // Only the dialog receiving the key should handle it.
+      node.addEventListener("keydown", keydown);
+      if (!node.contains(document.activeElement)) (items()[0] || node).focus();
+      return function () {
+        node.removeEventListener("keydown", keydown);
+        if (prior && prior.isConnected) prior.focus();
+      };
     }, []);
     return dialog;
   }

@@ -23,6 +23,31 @@ state, transport, AI providers, model/editing workflows, diagnostics/results,
 and UI components. The dependency graph must stay acyclic. Mathematical model
 execution remains on the R/C++ side; these modules do not redefine estimators.
 
+## Production size and verification
+
+The build uses esbuild's whitespace minification. It preserves the strict-mode
+banner, function names, identifiers and program structure. The headless React
+harness identifies hook fixtures by function name. Keep `keepNames: true`.
+The authored modules remain in `inst/workbench-src`. The production widgets
+ship without source maps or links to them.
+
+Run `npm run sizes` for a read-only CSV report, or `npm run --silent sizes`
+to suppress npm's command header. Each profile builds the same current modules
+in memory. The report includes raw bytes, gzip level 9 and Brotli text quality
+11. Totals sum separately compressed files. Compare runs with the same Node,
+zlib and Brotli versions, printed on stderr. Actual transfer costs depend on
+the server's compression settings.
+
+The report compares production with an unminified build and a build that also
+minifies syntax. External map rows show the extra bytes for the maps alone,
+with and without embedded source text. The inline map row includes both the
+bundle and its map. None of these comparisons writes files.
+
+`npm run check` verifies each installed script against a fresh build.
+`npm test` compares its parsed program with the unminified build of the same
+sources, checks strict mode and verifies savings in all three size measures.
+These comparisons need no stored size or declaration baselines.
+
 ## Intentional UI changes
 
 After editing `inst/workbench-src`, run:
@@ -50,8 +75,3 @@ the application or weakening those independent contracts.
 the refactor verified at commit `2790413`. Declaration hashes are no longer
 enforced by ordinary CI: freezing function bodies would prevent legitimate
 maintenance. Do not overwrite that historical file for subsequent UI changes.
-
-The headless harness identifies hook fixtures by function name, so `keepNames`
-is currently required by this test infrastructure. Bundle-size optimisation is
-separate work and must first account for that dependency as well as application
-uses of function names.

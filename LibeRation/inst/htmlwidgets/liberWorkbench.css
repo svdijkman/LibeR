@@ -230,6 +230,21 @@
   .lw-diagram-main,.lw-report-designer,.lw-ai-settings-grid { grid-template-columns:1fr; }.lw-diagram-inspector { border-left:0; border-top:1px solid var(--lw-line); }.lw-report-designer-toolbar { grid-template-columns:1fr 1fr; }.lw-report-palette { flex-direction:row; flex-wrap:wrap; }.lw-report-block { grid-template-columns:30px minmax(100px,1fr) auto auto; }.lw-report-block > select,.lw-report-source { grid-column:2 / -1; }
 }
 
+/* Keep version information next to the brand and give the controls their
+   own row. The page host keeps the remaining height and scrolls independently. */
+@media (max-width: 600px) {
+  .lw-legacy-shell { grid-template-rows: auto 42px 32px minmax(0, 1fr) 27px; }
+  .lw-app-header { position: relative; flex-wrap: wrap; padding: 5px 10px 7px; gap: 4px; }
+  .lw-app-icon { flex-basis: 32px; width: 32px; height: 32px; }
+  .lw-app-brand { min-height: 32px; gap: 8px; }
+  .lw-app-header .lw-app-version { position: absolute; right: 10px; top: 12px; }
+  .lw-app-header-right { flex: 1 0 100%; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+  .lw-app-header-right :is(.lw-theme-toggle, .lw-ai-toggle, .lw-button) { min-height: 32px; }
+  .lw-modal-backdrop { padding: 10px; }
+  .lw-modal { max-width: 100%; max-height: calc(100% - 4px); }
+  .lw-modal-footer { flex-wrap: wrap; }
+}
+
 .lw-legacy-shell button:focus-visible,
 .lw-legacy-shell select:focus-visible,
 .lw-legacy-shell input:focus-visible,

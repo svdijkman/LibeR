@@ -3,9 +3,15 @@ test_that("real browser preserves full-page layout and modal reachability", {
   skip_if(Sys.getenv("LIBER_RUN_BROWSER_TESTS") != "true")
   root <- tempfile("liber-browser-")
   on.exit(unlink(root, recursive = TRUE, force = TRUE), add = TRUE)
-  app <- LibeRation::liber_gui(workspace = root, queue = FALSE, launch.browser = NULL)
+  # Launch the installed app in the child so the driver need not reconstruct
+  # the server's mutually dependent session-local closures from globals.
+  dir.create(root)
+  writeLines(
+    'LibeRation::liber_gui(workspace = "workspace", queue = FALSE, launch.browser = NULL)',
+    file.path(root, "app.R")
+  )
   driver <- shinytest2::AppDriver$new(
-    app, name = "liberation-layout", width = 1366, height = 768,
+    root, name = "liberation-layout", width = 1366, height = 768,
     load_timeout = 120000, seed = 20260722
   )
   on.exit(driver$stop(), add = TRUE)
@@ -43,6 +49,58 @@ test_that("real browser preserves full-page layout and modal reachability", {
     "if(!panel) return false; panel.scrollTop=panel.scrollHeight;",
     "return panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 2; })()"
   )))
+
+  # Clipping document overflow alone could hide the theme and support
+  # controls. Hit-test their centres and verify the header contains them.
+  for (width in c(320L, 390L)) {
+    driver$set_window_size(width, 844L)
+    driver$wait_for_js(sprintf("window.innerWidth === %d", width))
+    expect_true(driver$get_js(paste(
+      "(() => { const h=document.querySelector('.lw-app-header').getBoundingClientRect();",
+      "const controls=[...document.querySelectorAll('.lw-app-header button, .lw-app-header label')];",
+      "return document.documentElement.scrollWidth <= innerWidth + 1 && controls.length >= 3 &&",
+      "controls.every(x => { const r=x.getBoundingClientRect();",
+      "return r.left>=0 && r.right<=innerWidth+1 && r.top>=h.top && r.bottom<=h.bottom+1 &&",
+      "x.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)); }); })()"
+    )), info = paste("header at", width))
+  }
+  theme <- "document.querySelector('.lw-theme-toggle input[aria-label=\"Dark mode\"]')"
+  original <- driver$get_js(paste0(theme, ".checked"))
+  driver$run_js("document.querySelector('.lw-theme-toggle').click()")
+  driver$wait_for_js(paste0(theme, ".checked !== ", tolower(as.character(original))))
+  expect_identical(driver$get_js("!!document.querySelector('.lw-legacy-shell.theme-dark')"),
+                   !original)
+  driver$run_js("document.querySelector('.lw-theme-toggle').click()")
+  driver$wait_for_js(paste0(theme, ".checked === ", tolower(as.character(original))))
+
+  opener <- "document.querySelector(\"button[title='Create a new project']\")"
+  driver$run_js(paste0(opener, ".scrollIntoView({block:'center'});", opener, ".focus();", opener, ".click()"))
+  driver$wait_for_js(opened, timeout = 15000)
+  driver$wait_for_js("document.activeElement.matches('.lw-modal input[data-initial-focus]')")
+  expect_true(driver$get_js(paste(
+    "(() => {const m = document.querySelector('[role=dialog][aria-modal=true][aria-label=\"New project\"]');",
+    "if (!m || !document.activeElement.labels.length) return false;",
+    "const r=m.getBoundingClientRect(); return r.left>=0 && r.right<=innerWidth+1 &&",
+    "r.top>=0 && r.bottom<=innerHeight+1 && m.scrollWidth<=m.clientWidth+1;})()"
+  )))
+  keyboard <- driver$get_chromote_session()$Input
+  press <- function(key, code, shift = FALSE) {
+    for (type in c("keyDown", "keyUp")) {
+      keyboard$dispatchKeyEvent(type = type, key = key, code = key,
+                                windowsVirtualKeyCode = code, modifiers = if (shift) 8L else 0L)
+    }
+  }
+  press("Tab", 9L, TRUE)
+  driver$wait_for_js("document.activeElement.matches('.lw-modal-close')")
+  press("Tab", 9L, TRUE)
+  driver$wait_for_js("document.activeElement.matches('.lw-modal-footer button:enabled')")
+  press("Tab", 9L)
+  driver$wait_for_js("document.activeElement.matches('.lw-modal-close')")
+  press("Escape", 27L)
+  driver$wait_for_js("!document.querySelector('.lw-modal')")
+  # React runs the focus-restoring effect cleanup after removing the dialog.
+  driver$wait_for_js(paste0("document.activeElement === ", opener), timeout = 5000)
+  expect_true(driver$get_js(paste0("document.activeElement === ", opener)))
 })
 
 test_that("large dataset remains metadata-only until explicitly requested", {

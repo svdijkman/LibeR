@@ -39,15 +39,40 @@ import { React } from "./host.js";
     },[props.inputId,scope,props.ecosystemId]);
     props=Object.assign({},props,{task:task,ecosystemLog:ecosystemLog[0]});
     React.useEffect(function(){storeTheme(dark[0],"libertadTheme");},[dark[0]]);
-    React.useEffect(function(){
-      function keydown(event){if(event.key==="Escape"){navOpen[1](false);configOpen[1](false);}}
-      document.addEventListener("keydown",keydown);
-      return function(){document.removeEventListener("keydown",keydown);};
-    },[]);
+    var shell = React.useRef(null);
+    React.useLayoutEffect(function () {
+      var root = shell.current;
+      if (!root || !(navOpen[0] || configOpen[0])) return;
+      var toggle = root.querySelector('.ad-drawer-toggle[aria-expanded="true"]');
+      var drawer = root.querySelector(".ad-layout > aside.open");
+      var covered = root.querySelectorAll(".ad-layout > :not(.open)");
+      function resize() {
+        // Desktop panels are always visible, even when the drawer is closed.
+        if (!toggle.getClientRects().length) closeDrawers();
+      }
+      function keydown(event) {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          closeDrawers();
+        }
+      }
+      covered.forEach(function (panel) { panel.inert = true; });
+      drawer.scrollTop = 0;
+      var first = drawer.querySelector("button:enabled,input:enabled,select:enabled,textarea:enabled");
+      if (first) first.focus({preventScroll: true});
+      root.addEventListener("keydown", keydown);
+      window.addEventListener("resize", resize);
+      return function () {
+        root.removeEventListener("keydown", keydown);
+        window.removeEventListener("resize", resize);
+        covered.forEach(function (panel) { panel.inert = false; });
+        if (toggle.getClientRects().length) toggle.focus();
+      };
+    }, [navOpen[0], configOpen[0]]);
     function toggle(){dark[1](!dark[0]);}
     function closeDrawers(){navOpen[1](false);configOpen[1](false);}
     var tabs=["summary","accuracy","runtime log"];
-    return e("div",{className:"ad-shell "+(dark[0]?"ad-dark":"ad-light")},
+    return e("div",{ref:shell,className:"ad-shell "+(dark[0]?"ad-dark":"ad-light")},
       e("header",{className:"ad-header"},e("div",{className:"ad-brand"},props.icon?e("img",{src:props.icon,alt:"",className:"ad-logo"}):e("span",{className:"ad-logo-fallback"},"AD"),e("div",null,e("strong",null,"LibeRtAD"),e("span",null,"Automatic differentiation benchmark laboratory"))),e("div",{className:"ad-header-right"},e("button",{type:"button",className:"ad-drawer-toggle ad-nav-toggle","aria-label":"Open benchmark navigation","aria-expanded":navOpen[0],onClick:function(){navOpen[1](!navOpen[0]);configOpen[1](false);}},"☰"),e("button",{type:"button",className:"ad-drawer-toggle ad-config-toggle","aria-label":"Open benchmark settings","aria-expanded":configOpen[0],onClick:function(){configOpen[1](!configOpen[0]);navOpen[1](false);}},"⚙"),e("span",{className:"ad-engine-badge"},"C++17 / CppAD"),e(ThemeSwitch,{dark:dark[0],onChange:toggle}))),
       e("div",{className:"ad-message ad-message-"+val(props.status&&props.status.level,"info")},e("i",null),e("span",null,task.running?val(task.label,"Background calculation")+" is running":val(props.status&&props.status.text,"Benchmark laboratory ready")),task.running&&task.cancellable?e(Button,{className:"ad-task-cancel",onClick:function(){emit(props,"cancel_task",{id:task.id});}},"Cancel"):null),
       (navOpen[0]||configOpen[0])?e("button",{type:"button",className:"ad-drawer-backdrop","aria-label":"Close navigation and settings",onClick:closeDrawers}):null,

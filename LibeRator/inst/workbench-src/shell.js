@@ -30,16 +30,42 @@ import { React } from "./host.js";
     React.useEffect(function(){var next=Number(props.endpointPrompt)||0;if(next>endpointPrompt.current){endpointPrompt.current=next;modal[1]("endpoint_library");}},[props.endpointPrompt]);
     React.useEffect(function(){storeTheme(dark[0],"liberatorTheme");},[dark[0]]);
     React.useEffect(function(){regimenSelection[1](list(props.regimen&&props.regimen.selectedCandidates));},[list(props.regimen&&props.regimen.selectedCandidates).join("|")]);
-    React.useEffect(function(){
-      function keydown(event){if(event.key==="Escape"){sidebarOpen[1](false);railOpen[1](false);}}
-      document.addEventListener("keydown",keydown);
-      return function(){document.removeEventListener("keydown",keydown);};
-    },[]);
+    var shell = React.useRef(null);
+    React.useLayoutEffect(function () {
+      var root = shell.current;
+      if (!root || !(sidebarOpen[0] || railOpen[0])) return;
+      var toggle = root.querySelector('.lr-drawer-toggle[aria-expanded="true"]');
+      var drawer = root.querySelector(".lr-layout > aside.open");
+      var covered = root.querySelectorAll(".lr-layout > :not(.open)");
+      function resize() {
+        // Desktop panels are always visible, even when the drawer is closed.
+        if (!toggle.getClientRects().length) closeDrawers();
+      }
+      function keydown(event) {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          closeDrawers();
+        }
+      }
+      covered.forEach(function (panel) { panel.inert = true; });
+      drawer.scrollTop = 0;
+      // The assessment panel starts with readiness information, not an action.
+      var first = railOpen[0] ? drawer : drawer.querySelector("button:enabled,input:enabled");
+      if (first) first.focus({preventScroll: true});
+      root.addEventListener("keydown", keydown);
+      window.addEventListener("resize", resize);
+      return function () {
+        root.removeEventListener("keydown", keydown);
+        window.removeEventListener("resize", resize);
+        covered.forEach(function (panel) { panel.inert = false; });
+        if (toggle.getClientRects().length) toggle.focus();
+      };
+    }, [sidebarOpen[0], railOpen[0]]);
     function toggle(){dark[1](!dark[0]);}
     function toggleRegimen(id){regimenSelection[1](function(current){var next=current.indexOf(id)>=0?current.filter(function(value){return value!==id;}):current.concat([id]);return next;});emit(props,"select_regimen",{id:id});}
     function closeDrawers(){sidebarOpen[1](false);railOpen[1](false);}
     var tabs=[{id:"timeline",label:"Timeline"},{id:"posterior",label:"Individualisation"},{id:"regimens",label:"Regimens"},{id:"forecast",label:"Future prediction"},{id:"evidence",label:"Evidence ledger"}];
-    return e("div",{className:"lr-shell "+(dark[0]?"lr-dark":"lr-light")},
+    return e("div",{ref:shell,className:"lr-shell "+(dark[0]?"lr-dark":"lr-light")},
       e("header",{className:"lr-header"},e("div",{className:"lr-brand"},props.icon?e("img",{className:"lr-logo",src:props.icon,alt:""}):e(Logo),e("div",null,e("strong",null,"LibeRator"),e("span",null,"Adaptive Therapeutic Optimisation and Recommendation")),e(Badge,{tone:"research"},"RESEARCH STATUS")),e("div",{className:"lr-header-right"},e("button",{type:"button",className:"lr-drawer-toggle lr-sidebar-toggle","aria-label":"Open patient navigation","aria-expanded":sidebarOpen[0],onClick:function(){sidebarOpen[1](!sidebarOpen[0]);railOpen[1](false);}},"☰"),e("button",{type:"button",className:"lr-drawer-toggle lr-rail-toggle","aria-label":"Open assessment panel","aria-expanded":railOpen[0],onClick:function(){railOpen[1](!railOpen[0]);sidebarOpen[1](false);}},"⌁"),e("span",{className:"lr-header-version"},"v"+value(props.packageVersion,"0.1.0")),props.patient?e("div",{className:"lr-context"},e("span",null,"Active patient"),e("strong",null,value(props.patient.label,props.patient.id))):null,e(ThemeSwitch,{dark:dark[0],onChange:toggle}))),
       e("div",{className:"lr-message lr-message-"+value(props.status&&props.status.level,"info")},e("i",null),e("span",null,task.running?value(task.label,"Background calculation")+" is running":value(props.status&&props.status.text,"Workbench ready")),task.running&&task.cancellable?e(Button,{className:"lr-task-cancel",onClick:function(){emit(props,"cancel_task",{id:task.id});}},"Cancel"):null),
       (sidebarOpen[0]||railOpen[0])?e("button",{type:"button",className:"lr-drawer-backdrop","aria-label":"Close navigation and assessment panels",onClick:closeDrawers}):null,

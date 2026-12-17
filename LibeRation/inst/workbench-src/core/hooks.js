@@ -11,22 +11,38 @@ import { React } from "../host.js";
       function focusable() {
         return node ? Array.prototype.slice.call(node.querySelectorAll(
           'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'
-        )) : [];
+        )).filter(function (item) {
+          return item.tabIndex >= 0 && !item.matches(":disabled") &&
+            item.getClientRects().length > 0 && window.getComputedStyle(item).visibility !== "hidden";
+        }) : [];
       }
       function keydown(event) {
+        if (event.defaultPrevented || !node) return;
+        var dialogs = document.querySelectorAll('.lw-modal[aria-modal="true"]');
+        if (dialogs[dialogs.length - 1] !== node) return;
         if (event.key === "Escape") { event.preventDefault(); close.current(); return; }
-        if (event.key !== "Tab" || !node) return;
+        if (event.key !== "Tab") return;
         var items = focusable();
         if (!items.length) { event.preventDefault(); node.focus(); return; }
         var first = items[0], last = items[items.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        if (items.indexOf(document.activeElement) < 0) {
+          event.preventDefault(); (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
       document.addEventListener("keydown", keydown);
-      window.setTimeout(function () { var items = focusable(); (items[0] || node).focus(); }, 0);
+      var timer = window.setTimeout(function () {
+        if (node && node.isConnected && !node.contains(document.activeElement)) {
+          // React autoFocus fires before this effect can remember the opener.
+          var items = focusable();
+          var initial = items.find(function (item) { return item.hasAttribute("data-initial-focus"); });
+          (initial || items[0] || node).focus();
+        }
+      }, 0);
       return function () {
+        window.clearTimeout(timer);
         document.removeEventListener("keydown", keydown);
-        if (prior && prior.focus) prior.focus();
+        if (prior && prior.isConnected && prior.focus) prior.focus();
       };
     }, [open]);
     return dialog;

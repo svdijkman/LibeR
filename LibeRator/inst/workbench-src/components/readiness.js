@@ -18,7 +18,7 @@ import { emit } from "../transport/shiny.js";
     var endpoint=list(props.endpoints).filter(function(x){return x.id===props.selectedEndpoint;})[0], current=props.current,readiness=props.readiness||{},ready=!!readiness.assessmentReady,selectedRegimens=list(props.regimenSelection),predictions=list(props.predictions),task=props.task||{},optimising=task.running&&String(task.label).indexOf("Candidate regimen comparison")>=0,predicting=task.running&&String(task.label).indexOf("Selected-regimen future prediction")>=0;
     var changed=readiness.changed||{},steps=[["patient","Patient selected"],["medication","Medication selected"],["endpoint","Endpoint configured"],["model","Population model selected"],["tdm","Measured TDM available"]];
     var missing=steps.filter(function(step){return !readiness[step[0]];})[0];
-    return e("aside",{className:"lr-right"+(props.drawerOpen?" open":"")},
+    return e("aside",{tabIndex:-1,"aria-label":"Assessment panel",className:"lr-right"+(props.drawerOpen?" open":"")},
       e(Panel,{title:"Assessment readiness",subtitle:ready?"Ready to individualise":missing?"Next: "+missing[1]:"Review inputs"},
         e("div",{className:"lr-readiness"},steps.map(function(step){var altered=changed[step[0]]===true;return e("div",{key:step[0],className:(readiness[step[0]]?"done ":"")+(altered?"changed":"")},e("i",null,readiness[step[0]]?"✓":""),e("span",null,step[1]+(altered?" *":"")));})),
         readiness.anyChanged?e("p",{className:"lr-readiness-note"},"* Changed since the most recent individualisation; rerun the assessment to update the conditional patient estimate."):null,

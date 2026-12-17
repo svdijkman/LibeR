@@ -18,7 +18,8 @@ import { emit } from "../transport/shiny.js";
   }
   function CriterionPicker(p) {
     var items = list(p.owner.criterionGuidance), current = p.owner.criterion && p.owner.criterion.guidance;
-    var groups = [];
+    var groups = [], criterionId = (p.owner.inputId || "liberality_workbench") +
+      "-criterion-" + (p.location || "sidebar");
     items.forEach(function (item) {
       var group = groups.filter(function (entry) { return entry.name === item.group; })[0];
       if (!group) { group = { name: item.group, items: [] }; groups.push(group); }
@@ -26,9 +27,10 @@ import { emit } from "../transport/shiny.js";
     });
     return e("div", { className: "ly-criterion-picker" },
       e("div", { className: "ly-criterion-label" },
-        e("label", null, "Design criterion"),
+        e("label", { htmlFor: criterionId }, "Design criterion"),
         e(Button, { className: "ly-help-button", title: "Explain this criterion", onClick: function () { p.open({ type: "criterion-help", item: current }); } }, "?")),
       e("select", {
+        id: criterionId,
         value: p.owner.criterion && p.owner.criterion.type,
         onChange: function (x) { emit(p.owner, "set_criterion", { type: x.target.value }); }
       }, groups.map(function (group) {

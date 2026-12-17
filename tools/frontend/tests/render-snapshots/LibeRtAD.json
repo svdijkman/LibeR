@@ -3,6 +3,7 @@
     "render": {
       "type": "div",
       "props": {
+        "ref": "[ref]",
         "className": "ad-shell ad-light",
         "children": [
           {
@@ -560,6 +561,7 @@
     "render": {
       "type": "div",
       "props": {
+        "ref": "[ref]",
         "className": "ad-shell ad-dark",
         "children": [
           {
@@ -1117,6 +1119,7 @@
     "render": {
       "type": "div",
       "props": {
+        "ref": "[ref]",
         "className": "ad-shell ad-light",
         "children": [
           {
@@ -1674,6 +1677,7 @@
     "render": {
       "type": "div",
       "props": {
+        "ref": "[ref]",
         "className": "ad-shell ad-light",
         "children": [
           {

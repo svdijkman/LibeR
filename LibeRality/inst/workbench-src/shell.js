@@ -154,7 +154,7 @@ import { React } from "./host.js";
         e(Panel, {
           title: "Design objective", subtitle: val(props.criterion && props.criterion.guidance && props.criterion.guidance.summary, ""),
           actions: e(Button, { className: "ly-help-button", title: "Detailed criterion explanation", onClick: function () { open({ type: "criterion-help", item: props.criterion.guidance }); } }, "?")
-        }, e(CriterionPicker, { owner: props, open: open })),
+        }, e(CriterionPicker, { owner: props, open: open, location: "objectives" })),
         e("div", { className: "ly-two" },
           e(Panel, { title: "Endpoints", subtitle: "Outcomes contributing information", actions: e(Button, { className: "ly-quiet", onClick: function () { open({ type: "endpoint", item: null }); } }, "+ Add") },
             e(DefinitionList, { rows: props.endpoints, onEdit: function (x) { open({ type: "endpoint", item: x }); }, detail: function (x) { return x.type + " · DVID " + x.dvid; } })),

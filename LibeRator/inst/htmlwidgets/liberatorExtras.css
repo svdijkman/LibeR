@@ -558,7 +558,8 @@
 }
 
 .lr-theme-switch input:focus-visible + i {
-  outline-color: #fff;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .lr-label-action {
@@ -619,6 +620,10 @@
 .lr-add-medication-mark::after {
   width: 1.5px;
   height: 9px;
+}
+
+.lr-label-action label {
+  margin-top: 0;
 }
 
 .lr-label-action + select {
@@ -981,6 +986,10 @@
     box-shadow: -12px 0 32px var(--shadow);
   }
 
+  .lr-right:not(.open) {
+    visibility: hidden;
+  }
+
   .lr-right.open {
     transform: translateX(0);
   }
@@ -1018,6 +1027,10 @@
     box-shadow: 12px 0 32px var(--shadow);
   }
 
+  .lr-sidebar:not(.open) {
+    visibility: hidden;
+  }
+
   .lr-sidebar.open {
     transform: translateX(0);
   }
@@ -1041,4 +1054,9 @@
   .lr-profile-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Inherited visibility must change immediately when a drawer opens or closes. */
+.lr-button {
+  transition-property: transform, color, background-color, border-color;
 }

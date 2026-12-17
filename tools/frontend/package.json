@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node build.mjs --check",
+    "sizes": "node sizes.mjs",
     "test": "node --test tests/*.test.mjs",
     "update-baselines": "node build.mjs && node update-baselines.mjs"
   },

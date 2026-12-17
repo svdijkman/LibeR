@@ -419,6 +419,14 @@ class StochasticEtaCollection {
       Rcpp::Named("backend") = result.backend);
   }
 
+  Rcpp::List tape_profile() const {
+    Rcpp::List result = subject_lease_.tape_profile();
+    result["owned_tapes"] = static_cast<double>(std::count_if(
+      owned_tapes_.begin(), owned_tapes_.end(),
+      [](const auto& tape) { return static_cast<bool>(tape); }));
+    return result;
+  }
+
   Rcpp::List telemetry() const {
     return Rcpp::List::create(
       Rcpp::Named("subjects") = static_cast<int>(tapes_.size()),
@@ -581,10 +589,18 @@ class StochasticEtaCollection {
     for (int effect = 0; effect < n_eta_; ++effect) {
       eta_matrix(0, effect) = eta[effect];
     }
-    owned_tapes_[subject] = record_objective_tape(
+    // All potentially throwing preparation precedes the commit. A failed
+    // recording leaves the previous anchor, pointer and R root intact.
+    auto anchor = native_point(parameters, eta);
+    auto recorded = record_objective_tape(
       *engine_, data, theta, eta_matrix, sigma, omega, true);
+    const bool borrowed = !owned_tapes_[subject];
+    owned_tapes_[subject].swap(recorded);
     tapes_[subject] = owned_tapes_[subject].get();
-    anchors_[subject] = native_point(parameters, eta);
+    anchors_[subject].swap(anchor);
+    // Taped evaluations, Laplace and quadrature run on the R thread. Only
+    // direct-double evaluations dispatch here, and those never borrow tapes.
+    if (borrowed) subject_lease_.release_tape(subject);
     ++tape_records_;
     if (retape) ++tape_retapes_;
   }

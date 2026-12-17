@@ -123,9 +123,32 @@ Rcpp::List r_api_liberation_gq_context_optimize(
   return context->optimize(maxit, trace, exact_refinement);
 }
 
+// Opt-in diagnostic only. These CppAD counters cover this library's allocator,
+// including other contexts. Read worker slots only between synchronous calls.
+template <class Context>
+Rcpp::List subject_execution_telemetry(const Context& context) {
+  Rcpp::List result = context.telemetry();
+  SEXP option = Rf_GetOption1(Rf_install("LibeRation.profile_tape_roots"));
+  if (TYPEOF(option) != LGLSXP || Rf_xlength(option) != 1 ||
+      LOGICAL_ELT(option, 0) != TRUE) return result;
+  if (cppad_subject_in_parallel() || cppad_subject_thread_num() != 0U) {
+    throw std::logic_error("Tape profiling requires an idle subject pool.");
+  }
+  Rcpp::List profile = context.tape_profile();
+  std::size_t in_use = 0U, cached = 0U;
+  for (std::size_t slot = 0; slot < CPPAD_MAX_NUM_THREADS; ++slot) {
+    in_use += CppAD::thread_alloc::inuse(slot);
+    cached += CppAD::thread_alloc::available(slot);
+  }
+  profile["cppad_inuse_bytes"] = static_cast<double>(in_use);
+  profile["cppad_cached_bytes"] = static_cast<double>(cached);
+  result["tape_profile"] = profile;
+  return result;
+}
+
 Rcpp::List r_api_liberation_stochastic_eta_context_telemetry(SEXP context_pointer) {
   Rcpp::XPtr<liberation::StochasticEtaCollection> context(context_pointer);
-  return context->telemetry();
+  return subject_execution_telemetry(*context);
 }
 
 SEXP r_api_liberation_saem_fixed_eta_context_create(
@@ -240,7 +263,7 @@ Rcpp::NumericVector r_api_liberation_weighted_eta_context_sigma(
 
 Rcpp::List r_api_liberation_weighted_eta_context_telemetry(SEXP context_pointer) {
   Rcpp::XPtr<liberation::WeightedEtaCollection> context(context_pointer);
-  return context->telemetry();
+  return subject_execution_telemetry(*context);
 }
 
 // Keep the external pointer rooted throughout optimization (including ODE

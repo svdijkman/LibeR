@@ -21,6 +21,29 @@ estimation_fixture <- function(fix = TRUE) {
   list(model = model, data = data)
 }
 
+.weighted_ode_fixture <- function(advan = 6) {
+  model <- nm_model(
+    INPUT = c("ID", "TIME", "EVID", "AMT", "DV", "MDV"),
+    ADVAN = advan, DOSECMP = 1, OBSCMP = 1,
+    PRED = "K=THETA(1)*exp(ETA(1)); V=THETA(2); S1=V",
+    DES = "DADT(1)=-K*A(1)", ERROR = "Y=F+ERR(1)",
+    THETAS = data.frame(
+      THETA = 1:2, Value = c(0.1, 20), FIX = c(FALSE, TRUE),
+      LOWER = c(0.01, 1), UPPER = c(1, 100)
+    ),
+    OMEGAS = data.frame(OMEGA = 1, Value = 0.1, FIX = TRUE),
+    SIGMAS = data.frame(SIGMA = 1, Value = 0.2, FIX = TRUE),
+    NUMERICAL_MODE = "liber_optimized"
+  )
+  subject <- data.frame(
+    TIME = c(0, 1, 4), EVID = c(1, 0, 0), AMT = c(100, 0, 0),
+    DV = c(NA, 4.52, 3.35), MDV = c(1, 0, 0)
+  )
+  data <- rbind(transform(subject, ID = 1L), transform(subject, ID = 2L))
+  data <- data[, c("ID", setdiff(names(data), "ID"))]
+  list(model = model, data = data)
+}
+
 wait_for_gui_task <- function(session, tasks, timeout = 60) {
   deadline <- Sys.time() + timeout
   while (LibeRation:::.liber_shared_task_active(tasks) &&

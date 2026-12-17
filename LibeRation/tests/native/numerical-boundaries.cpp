@@ -11,8 +11,10 @@
 #include "native_optimizer_core.h"
 #include <cmath>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <future>
 #include <mutex>
 #include <numeric>
 #include <thread>
@@ -452,17 +454,34 @@ int main() {
             gradients == std::vector<double>({2.0, 4.0, 6.0, 8.0}) &&
             identities == std::vector<std::size_t>({1U, 1U, 2U, 2U}),
             "Independent subject tapes or allocator identities changed.");
+    // One worker reports a path failure while its peer still needs the old
+    // tape. Main-thread recovery may replace it as soon as run_cppad throws.
+    std::promise<void> peer_ready, failure_requested;
+    auto ready = peer_ready.get_future();
+    auto failure = failure_requested.get_future();
+    std::atomic<bool> peer_finished{false};
     bool caught = false;
     try {
-      pool.run_cppad(4U, [](std::size_t subject) {
-        if (subject == 1U) throw std::runtime_error("subject probe");
+      pool.run_cppad(2U, [&](std::size_t subject) {
+        if (subject == 0U) {
+          require(ready.wait_for(std::chrono::seconds(5)) == std::future_status::ready,
+                  "Peer did not start its tape evaluation.");
+          failure_requested.set_value();
+          throw liberation::TapePathChange("subject probe");
+        }
+        peer_ready.set_value();
+        require(failure.wait_for(std::chrono::seconds(5)) == std::future_status::ready,
+                "Peer did not request a replacement.");
+        const auto value = tapes[subject].Forward(0, std::vector<double>{3.0});
+        const auto score = tapes[subject].Reverse(1, std::vector<double>{1.0});
+        peer_finished = value[0] == 9.0 && score[0] == 6.0;
       });
-    } catch (const std::runtime_error& error) {
-      caught = std::string(error.what()) == "subject probe";
+    } catch (const liberation::TapePathChange&) {
+      caught = true;
     }
-    require(caught && !liberation::cppad_subject_in_parallel() &&
+    require(caught && peer_finished && !liberation::cppad_subject_in_parallel() &&
             liberation::cppad_subject_thread_num() == 0U,
-            "Subject exception left the allocator in parallel mode.");
+            "Subject exception escaped before every worker finished.");
     pool.run_cppad(4U, [&](std::size_t subject) { visited[subject] += 1; });
     require(visited == std::vector<int>({2, 3, 4, 5}) &&
             pool.dispatches() == 4 && pool.cppad_dispatches() == 3,

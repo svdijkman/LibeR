@@ -1,5 +1,8 @@
 # LibeRation development version
 
+- Releases superseded stochastic tape references after successful replacement.
+  Weighted ODE contexts keep the seed metadata needed for gradients without
+  retaining unused source tapes. Shared users keep their own references.
 - Checks materially negative GQ information before computing standard errors.
   Tensor quadrature can refine the covariance grid within the original point
   limit, keeping the fit fixed. The result records the orders and agreement.

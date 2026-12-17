@@ -280,6 +280,15 @@ reference under its original fixture and environment. A failure retains
 the record on disk and stops the run. Use a new output directory for each
 diagnostic.
 
+To inspect individual tape lifetimes, run
+`Rscript --vanilla tools/diagnostics/tape-lifetime.R "<candidate-library>"`.
+The diagnostic checks ADVAN6 and ADVAN13 after failed recording,
+replacement, shrinkage and regrowth. It enables
+`options(LibeRation.profile_tape_roots = TRUE)` in that process. The
+allocator counters cover the loaded library, so they can include other
+contexts. A zero count of borrowed references in one context does not
+imply that other users have released a shared tape.
+
 ## Release entry point
 
 `tools/ci-check.R` invokes both fast verifier self-tests and the synthetic

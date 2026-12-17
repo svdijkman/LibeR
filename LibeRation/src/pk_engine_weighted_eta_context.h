@@ -10,7 +10,8 @@ class WeightedEtaCollection : public WeightedEtaSupport {
       int n_theta, int n_eta, int n_sigma, int n_omega,
       bool use_ode, bool reduced_population_tape, int native_threads,
       int ode_support_tape_limit)
-      : subject_lease_(engine_pointer, tape_pointers, subject_data),
+      : subject_lease_(engine_pointer, use_ode ? Rcpp::List(0) : tape_pointers,
+                       subject_data),
         n_theta_(n_theta), n_eta_(n_eta), n_sigma_(n_sigma),
         n_omega_(n_omega),
         use_ode_(use_ode),
@@ -32,15 +33,18 @@ class WeightedEtaCollection : public WeightedEtaSupport {
     points_.resize(static_cast<std::size_t>(tape_pointers.size()));
     initialize_support(static_cast<std::size_t>(tape_pointers.size()), n_eta_);
     ode_support_tapes_.resize(static_cast<std::size_t>(tape_pointers.size()));
-    owned_tapes_.resize(static_cast<std::size_t>(tape_pointers.size()));
     std::unordered_set<ObjectiveTape*> unique_tapes;
     for (int subject = 0; subject < tape_pointers.size(); ++subject) {
-      Rcpp::XPtr<ObjectiveTape> tape(subject_lease_.tapes()[subject]);
+      Rcpp::XPtr<ObjectiveTape> tape(tape_pointers[subject]);
       if (tape->domain_names.size() != domain_) {
         throw std::invalid_argument(
           "A persistent weighted-ETA tape has an inconsistent domain.");
       }
-      tapes_.push_back(tape.get());
+      // ODE replay exclusively uses private per-support recordings. Copy the
+      // seed metadata while the caller owns it, before starting any workers.
+      // Keep the subject indexing and alias scheduling policy in both modes.
+      if (subject == 0) domain_names_ = tape->domain_names;
+      tapes_.push_back(use_ode_ ? nullptr : tape.get());
       unique_tapes.insert(tape.get());
       const SEXP subject_input = subject_lease_.subjects()[subject];
       subject_data_.push_back(subject_input);
@@ -261,8 +265,7 @@ class WeightedEtaCollection : public WeightedEtaSupport {
       Rcpp::as<std::vector<double>>(sigma),
       Rcpp::as<std::vector<double>>(omega));
     Rcpp::NumericVector gradient = libertad::eigen_vector_to_r(native.gradient);
-    if (!tapes_.empty()) gradient.attr("names") =
-      Rcpp::wrap(tapes_.front()->domain_names);
+    gradient.attr("names") = Rcpp::wrap(domain_names_);
     return Rcpp::List::create(
       Rcpp::Named("value") = native.value,
       Rcpp::Named("gradient") = gradient,
@@ -576,6 +579,19 @@ class WeightedEtaCollection : public WeightedEtaSupport {
     return result;
   }
 
+  Rcpp::List tape_profile() const {
+    Rcpp::List result = subject_lease_.tape_profile();
+    std::size_t allocated = 0U, recorded = 0U;
+    for (const auto& slots : ode_support_tapes_) {
+      allocated += slots.size();
+      for (const auto& tape : slots) if (tape) ++recorded;
+    }
+    result["active_points"] = static_cast<double>(support_point_count());
+    result["ode_support_slots"] = static_cast<double>(allocated);
+    result["owned_tapes"] = static_cast<double>(recorded + (reduced_tape_ ? 1U : 0U));
+    return result;
+  }
+
   Rcpp::List telemetry() const {
     return Rcpp::List::create(
       Rcpp::Named("backend") = "persistent-cpp-weighted-eta",
@@ -638,7 +654,7 @@ class WeightedEtaCollection : public WeightedEtaSupport {
   ModelEngine* engine_ = nullptr;
   bool use_ode_ = false;
   std::vector<ObjectiveTape*> tapes_;
-  std::vector<std::unique_ptr<ObjectiveTape>> owned_tapes_;
+  std::vector<std::string> domain_names_;
   std::vector<std::vector<std::unique_ptr<ObjectiveTape>>> ode_support_tapes_;
   std::vector<SEXP> subject_data_;
   std::vector<std::vector<double>> dynamic_values_;
@@ -730,7 +746,7 @@ class WeightedEtaCollection : public WeightedEtaSupport {
     // Reserve every active slot first. Otherwise shifting support between
     // subjects can retain the sum of their individual historical maxima.
     // Trim only private, inactive tapes, before any growth and between
-    // synchronous worker dispatches. Borrowed R tapes remain protected.
+    // synchronous worker dispatches.
     std::size_t spare = static_cast<std::size_t>(ode_support_tape_limit_ - active);
     for (std::size_t subject = 0; subject < ode_support_tapes_.size(); ++subject) {
       auto& slots = ode_support_tapes_[subject];

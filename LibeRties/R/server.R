@@ -58,6 +58,15 @@ LibeRServer <- R6::R6Class(
         job, start = start, idempotency_key = key
       )
       replayed <- isTRUE(attr(id, "idempotent_replay", exact = TRUE))
+      # The submitter may only hold write scope. Report uncertainty without
+      # granting a separate HTTP metadata read or exposing a scheduler ID.
+      if (self$executor$type %in% c("slurm", "grid_engine")) {
+        metadata <- queue$status(id)
+        if (!identical(metadata$status, "queued")) attr(id, "job_status") <- metadata$status
+        if (.ls_scheduler_pending(metadata)) {
+          attr(id, "scheduler_state") <- metadata$scheduler_state
+        }
+      }
       .ls_audit_append(
         self$root,
         if (replayed) "job_submission_replayed" else "job_submitted",

@@ -61,10 +61,12 @@ ls_api <- function(server = ls_server(), policy = ls_security_policy()) {
     id <- server$submit(
       token, job, idempotency_key = if (nzchar(key)) key else NULL
     )
-    list(
-      id = unname(as.character(id)), status = "queued",
+    response <- list(
+      id = unname(as.character(id)), status = attr(id, "job_status", exact = TRUE) %||% "queued",
       idempotent_replay = isTRUE(attr(id, "idempotent_replay", exact = TRUE))
     )
+    response$scheduler_state <- attr(id, "scheduler_state", exact = TRUE)
+    response
   }, serializer = serializer)
   api <- plumber::pr_get(api, "/v1/jobs", function(req) {
     token <- .ls_bearer_token(req)

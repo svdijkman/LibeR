@@ -13,7 +13,7 @@
       job <- .ls_read_rds(.ls_payload_path(job_dir))
       .ls_systemd_start(executor, job, metadata, job_dir, library_paths)
     } else if (executor$type %in% c("slurm", "grid_engine")) {
-      job <- .ls_read_rds(.ls_payload_path(job_dir))
+      job <- .ls_before_scheduler_send(.ls_read_rds(.ls_payload_path(job_dir)))
       .ls_scheduler_start(executor, job, metadata, job_dir, library_paths)
     } else {
       list(process = r_bg(

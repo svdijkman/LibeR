@@ -300,10 +300,16 @@
   )
 }
 
-.ls_update_meta <- function(job_dir, update, allowed_status = NULL) {
+.ls_update_meta <- function(job_dir, update, allowed_status = NULL, scheduler_id = NULL) {
   .ls_with_job_lock(job_dir, function() {
     metadata <- .ls_read_meta(job_dir)
     if (!is.null(allowed_status) && !metadata$status %in% allowed_status) return(metadata)
+    # Cancellation may race reservation by a different queue process. Never
+    # report cancellation of an allocation we have not asked to cancel.
+    if (!is.null(scheduler_id) && (.ls_scheduler_pending(metadata) ||
+        !identical(metadata$scheduler_job_id %||% "", scheduler_id))) {
+      .ls_stop("Scheduler submission changed during cancellation. Poll and retry.")
+    }
     for (name in names(update)) metadata[[name]] <- update[[name]]
     .ls_write_meta(job_dir, metadata)
     metadata

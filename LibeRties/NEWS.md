@@ -1,3 +1,11 @@
+# LibeRties development version
+
+- Slurm and Grid Engine submissions now record the attempt before contacting
+  the scheduler and save its acknowledgement before publishing metadata.
+  Polling restores interrupted publications. An unconfirmed submission holds
+  its slot until a local operator verifies the outcome with
+  `ls_reconcile_scheduler_submission()`.
+
 # LibeRties 0.8.3
 
 - Adds a fixed non-interactive SSH entry point for personal Slurm and Grid

@@ -179,10 +179,16 @@
       job, start = TRUE,
       idempotency_key = payload$idempotency_key %||% NULL
     )
-    return(list(
-      id = unname(as.character(id)), status = "queued",
+    metadata <- queue$status(id)
+    response <- list(
+      id = unname(as.character(id)), status = metadata$status,
       idempotent_replay = isTRUE(attr(id, "idempotent_replay", exact = TRUE))
-    ))
+    )
+    if (.ls_scheduler_pending(metadata)) {
+      response$scheduler_state <- metadata$scheduler_state
+      response$error <- metadata$error
+    }
+    return(response)
   }
   queue$poll(start = TRUE)
   if (identical(operation, "list")) return(list(jobs = .ls_api_jobs(queue$list())))

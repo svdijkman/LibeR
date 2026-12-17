@@ -80,6 +80,36 @@ shared. Scheduler resource enforcement is not by itself a hostile multi-tenant
 sandbox. Production mode therefore requires an independent isolation probe for
 scheduler deployments. See [the scheduler deployment guide](../docs/SCHEDULERS.md).
 
+### Recovering interrupted submissions
+
+Use the same idempotency key and payload when retrying a client request.
+LibeRties records a launch attempt before calling `sbatch` or `qsub`. If the
+scheduler ID reached durable storage, `queue$poll(start = FALSE)` restores it
+even when the worker published a result first. Queue encryption also covers
+the receipt.
+
+If the command or its reply was interrupted, check `queue$status(id)`.
+`SUBMISSION_UNCONFIRMED` in `scheduler_state` reserves capacity and blocks
+resubmission and cancellation. A queued status alone cannot prove acceptance.
+The external scheduler and queue have no shared transaction.
+
+1. Stop submitting supervisors, wait for outstanding commands and reopen the
+   original queue on the submission host with the same user, executor and
+   storage key. Poll with `start = FALSE` first.
+2. Check live **and historical** scheduler records against the owner,
+   `scheduler_job_name`, submission time, job directory and wrapper. Verify
+   the allocation independently before using its ID for tracking or cancellation.
+3. For a verified allocation, call
+   `ls_reconcile_scheduler_submission(queue, id, scheduler_job_id = "723")`
+   with the actual scheduler ID. Only if the scheduler definitely never
+   accepted the job, use `confirmed_absent = TRUE` instead to mark the
+   attempt failed. Leave uncertain cases on hold.
+4. Poll again and verify the metadata before restarting supervisors. A new
+   attempt after confirmed failure requires a new idempotency key.
+
+Reconciliation is a local operator action. Neither HTTP nor the direct SSH
+client accepts a reconciliation request.
+
 ### Direct SSH scheduler clients
 
 LibeRation desktop users may also connect directly to a Slurm or Grid Engine

@@ -104,10 +104,10 @@ LibeRQueue <- R6::R6Class(
     poll = function(start = TRUE) {
       private$enforce_limits()
       private$reap()
-      private$recover_claims()
+      reserved <- private$recover_claims()
       private$recover_untracked()
       private$seal_terminal_logs()
-      if (isTRUE(start)) private$start_available()
+      if (isTRUE(start)) private$start_available(reserved)
       invisible(self$list())
     },
 
@@ -163,9 +163,14 @@ LibeRQueue <- R6::R6Class(
     #'   the job was already terminal, invisibly.
     cancel = function(id, user = self$user) {
       job_dir <- .ls_job_dir(self$root, user, id)
-      metadata <- .ls_read_meta(job_dir)
+      metadata <- .ls_scheduler_recover(job_dir, .ls_read_meta(job_dir), self$executor)
       if (.ls_terminal(metadata$status)) return(invisible(FALSE))
       runtime <- .ls_executor_runtime(self$executor)
+      if (.ls_scheduler_pending(metadata)) {
+        .ls_stop("Scheduler acceptance is unconfirmed. Reconcile before cancelling.")
+      }
+      issue <- runtime$recovery_issue(metadata)
+      if (!is.null(issue)) .ls_stop(issue)
       key <- paste(user, id, sep = "::")
       if (exists(key, envir = self$processes, inherits = FALSE)) {
         process <- get(key, envir = self$processes, inherits = FALSE)
@@ -185,7 +190,7 @@ LibeRQueue <- R6::R6Class(
       }
       updated <- .ls_job_lifecycle(job_dir)$transition("cancel", list(
         status = "cancelled", finished = .ls_now(), error = "Cancelled by user."
-      ))
+      ), scheduler_id = metadata$scheduler_job_id %||% "")
       .ls_job_lifecycle(job_dir)$release_claim()
       invisible(identical(updated$status, "cancelled"))
     },
@@ -227,20 +232,25 @@ LibeRQueue <- R6::R6Class(
   ),
   private = list(
     recover_claims = function() {
-      queued <- self$list()
-      queued <- queued[queued$status == "queued", , drop = FALSE]
-      if (!nrow(queued)) return(invisible(NULL))
-      for (index in seq_len(nrow(queued))) {
-        key <- paste(queued$user[[index]], queued$id[[index]], sep = "::")
+      jobs <- self$list()
+      reserved <- character()
+      for (index in seq_len(nrow(jobs))) {
+        user <- jobs$user[[index]]
+        id <- jobs$id[[index]]
+        key <- paste(user, id, sep = "::")
+        job_dir <- .ls_job_dir(self$root, user, id)
+        # A fast worker can start or finish and clear .claimed before its
+        # submitting supervisor publishes scheduler provenance.
+        if (jobs$status[[index]] != "queued" && !.ls_scheduler_has_receipt(job_dir)) next
+        metadata <- .ls_scheduler_recover(job_dir, .ls_read_meta(job_dir), self$executor)
+        if (!identical(metadata$status, "queued")) next
+        if (.ls_scheduler_reserved(metadata)) reserved <- c(reserved, key)
+        if (.ls_scheduler_pending(metadata)) next
         tracked <- exists(key, envir = self$processes, inherits = FALSE) &&
           isTRUE(get(key, envir = self$processes, inherits = FALSE)$is_alive())
         if (tracked) next
-        job_dir <- .ls_job_dir(
-          self$root, queued$user[[index]], queued$id[[index]]
-        )
         claim <- file.path(job_dir, ".claimed")
-        if (!dir.exists(claim)) next
-        metadata <- .ls_read_meta(job_dir)
+        if (!dir.exists(claim) && !.ls_scheduler_reserved(metadata)) next
         runtime <- .ls_executor_runtime(self$executor)
         recovery_issue <- runtime$recovery_issue(metadata)
         if (!is.null(recovery_issue)) {
@@ -268,7 +278,7 @@ LibeRQueue <- R6::R6Class(
           .ls_job_lifecycle(job_dir)$release_claim()
         }
       }
-      invisible(NULL)
+      reserved
     },
     seal_terminal_logs = function() {
       jobs <- self$list()
@@ -339,6 +349,8 @@ LibeRQueue <- R6::R6Class(
         if (exists(key, envir = self$processes, inherits = FALSE)) next
         job_dir <- .ls_job_dir(self$root, jobs$user[[i]], jobs$id[[i]])
         metadata <- .ls_read_meta(job_dir)
+        # A compute node's PID must never be treated as a local worker PID.
+        if (.ls_scheduler_pending(metadata)) next
         runtime <- .ls_executor_runtime(self$executor)
         recovery_issue <- runtime$recovery_issue(metadata)
         if (!is.null(recovery_issue)) {
@@ -465,16 +477,16 @@ LibeRQueue <- R6::R6Class(
       }
     },
 
-    start_available = function() {
+    start_available = function(reserved) {
       running <- self$list()
-      metadata_running <- sum(running$status == "running")
-      tracked_running <- sum(vapply(
-        as.list(self$processes), function(p) isTRUE(p$is_alive()), logical(1)
-      ))
-      n_running <- max(metadata_running, tracked_running)
+      keys <- paste(running$user, running$id, sep = "::")
+      active <- vapply(as.list(self$processes), function(p) isTRUE(p$is_alive()), logical(1))
+      n_running <- length(unique(c(
+        keys[running$status == "running"], names(active)[active], reserved
+      )))
       slots <- self$max_workers - min(self$max_workers, n_running)
       if (slots <= 0L) return(invisible(NULL))
-      queued <- running[running$status == "queued", , drop = FALSE]
+      queued <- running[running$status == "queued" & !keys %in% reserved, , drop = FALSE]
       if (!nrow(queued)) return(invisible(NULL))
       queued <- queued[order(queued$submitted), , drop = FALSE]
       for (i in seq_len(min(slots, nrow(queued)))) {
@@ -487,26 +499,56 @@ LibeRQueue <- R6::R6Class(
       job_dir <- .ls_job_dir(self$root, user, id)
       if (!.ls_job_lifecycle(job_dir)$claim()) return(invisible(FALSE))
       metadata <- .ls_read_meta(job_dir)
-      if (!identical(metadata$status, "queued")) {
+      if (!identical(metadata$status, "queued") || .ls_scheduler_reserved(metadata)) {
         .ls_job_lifecycle(job_dir)$release_claim()
         return(invisible(FALSE))
       }
       key <- paste(user, id, sep = "::")
       runtime <- .ls_executor_runtime(self$executor)
+      scheduler <- self$executor$type %in% c("slurm", "grid_engine")
+      if ((scheduler || (metadata$executor %||% "") %in% c("slurm", "grid_engine")) &&
+          !identical(metadata$executor, self$executor$type)) {
+        .ls_job_lifecycle(job_dir)$release_claim()
+        .ls_stop("Restore the original scheduler executor before submitting this job.")
+      }
+      if (scheduler) {
+        metadata <- .ls_scheduler_begin(job_dir, self$executor)
+        if (is.null(metadata)) return(invisible(FALSE))
+      }
       launch <- tryCatch(
         runtime$start(job_dir, metadata),
         error = identity
       )
       if (inherits(launch, "error")) {
+        if (scheduler && inherits(launch, "liberties_not_submitted")) {
+          .ls_job_lifecycle(job_dir)$transition("launch_failure", list(
+            status = "failed", scheduler_state = "NOT_SUBMITTED",
+            finished = .ls_now(), error = conditionMessage(launch)
+          ))
+          .ls_job_lifecycle(job_dir)$release_claim()
+          return(invisible(FALSE))
+        }
+        if (scheduler) {
+          recovered <- .ls_scheduler_recover(job_dir, metadata)
+          if (.ls_scheduler_pending(recovered)) {
+            warning(metadata$error, " ", conditionMessage(launch), call. = FALSE)
+          }
+          return(invisible(FALSE))
+        }
         .ls_job_lifecycle(job_dir)$release_claim()
         .ls_job_lifecycle(job_dir)$transition("launch_failure", list(
           status = "failed", finished = .ls_now(), error = conditionMessage(launch)
         ))
         return(invisible(FALSE))
       }
-      provenance <- runtime$provenance(launch)
-      if (!is.null(provenance)) {
-        .ls_job_lifecycle(job_dir)$transition("provenance", provenance)
+      if (scheduler) {
+        if (!.ls_scheduler_has_receipt(job_dir)) .ls_scheduler_receipt(job_dir, metadata, launch)
+        .ls_scheduler_recover(job_dir, metadata)
+      } else {
+        provenance <- runtime$provenance(launch)
+        if (!is.null(provenance)) {
+          .ls_job_lifecycle(job_dir)$transition("provenance", provenance)
+        }
       }
       assign(key, launch$process, envir = self$processes)
       invisible(TRUE)

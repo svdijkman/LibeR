@@ -19,13 +19,13 @@
     provenance = list(from = c("queued", "running", "completed", "failed", "cancelled"),
                       to = NULL)
   )
-  transition <- function(event, updates) {
+  transition <- function(event, updates, scheduler_id = NULL) {
     rule <- rules[[event]]
     if (is.null(rule)) .ls_stop("Unknown lifecycle event: ", event, ".")
     if (!identical(updates$status, rule$to)) {
       .ls_stop("Lifecycle event has an invalid target status: ", event, ".")
     }
-    .ls_update_meta(job_dir, updates, allowed_status = rule$from)
+    .ls_update_meta(job_dir, updates, allowed_status = rule$from, scheduler_id = scheduler_id)
   }
   list(
     transition = transition,

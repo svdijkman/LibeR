@@ -60,6 +60,10 @@
 }
 
 .ls_scheduler_run <- function(command, args = character(), timeout = 30) {
+  if (!nzchar(command)) {
+    return(list(status = 127L, stdout = "", stderr = "Scheduler command unavailable.",
+                not_started = TRUE))
+  }
   tryCatch(
     processx::run(
       command, args = args, error_on_status = FALSE, echo = FALSE,
@@ -507,8 +511,37 @@ LibeRSchedulerProcess <- R6::R6Class(
   paste0(executor$job_name_prefix, "-", digest)
 }
 
+.ls_scheduler_send <- function(executor, args, metadata, job_dir, script, cores, profile) {
+  launch <- list(
+    scheduler_backend = executor$type,
+    scheduler_queue = if (executor$type == "slurm") executor$partition else executor$queue,
+    profile = profile, cores = cores, script = script,
+    script_sha256 = .ls_before_scheduler_send(.ls_sha256(script))
+  )
+  # Once the command begins, a timeout, nonzero exit or ambiguous output
+  # cannot prove that a remote scheduler did not allocate the job.
+  submitted <- .ls_scheduler_run(executor$submit, args, executor$command_timeout)
+  if (isTRUE(submitted$not_started)) {
+    .ls_before_scheduler_send(.ls_stop("Scheduler submission command unavailable."))
+  }
+  output <- trimws(as.character(submitted$stdout %||% ""))
+  if (!identical(as.integer(submitted$status), 0L) || length(output) != 1L ||
+      is.na(output) || isTRUE(submitted$timeout)) {
+    .ls_stop("The scheduler did not confirm submission.")
+  }
+  id <- if (executor$type == "slurm") {
+    sub(";[A-Za-z0-9_.-]+$", "", output)
+  } else output
+  if (!.ls_scheduler_valid_id(id)) .ls_stop("Invalid scheduler acknowledgement.")
+  launch$scheduler_job_id <- id
+  # Standalone adapter probes do not reserve a queue job.
+  if (.ls_scheduler_pending(metadata)) .ls_scheduler_receipt(job_dir, metadata, launch)
+  launch$process <- .ls_scheduler_process(executor, id, metadata$scheduler_submitted %||% .ls_now())
+  launch
+}
+
 .ls_slurm_start <- function(executor, job, metadata, job_dir, library_paths) {
-  script <- .ls_scheduler_write_script(executor, job_dir, library_paths)
+  script <- .ls_before_scheduler_send(.ls_scheduler_write_script(executor, job_dir, library_paths))
   cores <- .ls_job_requested_cores(job)
   if (cores > executor$max_cores_per_job) {
     .ls_stop("Job requests ", cores, " cores but this Slurm executor allows ",
@@ -529,25 +562,13 @@ LibeRSchedulerProcess <- R6::R6Class(
   if (nzchar(executor$qos)) args <- c(args, paste0("--qos=", executor$qos))
   if (nzchar(executor$constraint)) args <- c(args, paste0("--constraint=", executor$constraint))
   args <- c(args, executor$extra_submit_args, script)
-  submitted <- .ls_scheduler_run(executor$submit, args, executor$command_timeout)
-  if (!identical(as.integer(submitted$status %||% 1L), 0L)) {
-    .ls_stop("Slurm rejected the LibeRties job: ",
-             trimws(paste(submitted$stderr %||% "", submitted$stdout %||% "")))
-  }
-  id <- sub(";.*$", "", trimws(as.character(submitted$stdout %||% "")))
-  if (!grepl("^[0-9]+$", id)) .ls_stop("Slurm returned an invalid job id: ", id, ".")
-  process <- .ls_scheduler_process(executor, id, .ls_now())
-  list(
-    process = process, scheduler_job_id = id, scheduler_backend = "slurm",
-    scheduler_queue = executor$partition,
-    profile = paste0("cpus=", cores, ";memory=", ceiling(metadata$limits$max_memory_mb),
-                     "M", if (nzchar(executor$partition)) paste0(";partition=", executor$partition) else ""),
-    cores = cores, script = script, script_sha256 = .ls_sha256(script)
-  )
+  .ls_scheduler_send(executor, args, metadata, job_dir, script, cores,
+    paste0("cpus=", cores, ";memory=", ceiling(metadata$limits$max_memory_mb),
+           "M", if (nzchar(executor$partition)) paste0(";partition=", executor$partition) else ""))
 }
 
 .ls_grid_engine_start <- function(executor, job, metadata, job_dir, library_paths) {
-  script <- .ls_scheduler_write_script(executor, job_dir, library_paths)
+  script <- .ls_before_scheduler_send(.ls_scheduler_write_script(executor, job_dir, library_paths))
   cores <- .ls_job_requested_cores(job)
   if (cores > executor$max_cores_per_job) {
     .ls_stop("Job requests ", cores, " cores but this Grid Engine executor allows ",
@@ -575,24 +596,9 @@ LibeRSchedulerProcess <- R6::R6Class(
   if (nzchar(executor$queue)) args <- c(args, "-q", executor$queue)
   if (nzchar(executor$project)) args <- c(args, "-P", executor$project)
   args <- c(args, executor$extra_submit_args, script)
-  submitted <- .ls_scheduler_run(executor$submit, args, executor$command_timeout)
-  if (!identical(as.integer(submitted$status %||% 1L), 0L)) {
-    .ls_stop("Grid Engine rejected the LibeRties job: ",
-             trimws(paste(submitted$stderr %||% "", submitted$stdout %||% "")))
-  }
-  output <- trimws(as.character(submitted$stdout %||% ""))
-  matched <- regexec("^([0-9]+)", output)
-  pieces <- regmatches(output, matched)[[1L]]
-  if (length(pieces) < 2L) .ls_stop("Grid Engine returned an invalid job id: ", output, ".")
-  id <- pieces[[2L]]
-  process <- .ls_scheduler_process(executor, id, .ls_now())
-  list(
-    process = process, scheduler_job_id = id,
-    scheduler_backend = "grid_engine", scheduler_queue = executor$queue,
-    profile = paste0("slots=", cores, ";memory_per_", if (executor$memory_per_core) "core" else "job",
-                     "=", memory, "M", if (nzchar(executor$queue)) paste0(";queue=", executor$queue) else ""),
-    cores = cores, script = script, script_sha256 = .ls_sha256(script)
-  )
+  .ls_scheduler_send(executor, args, metadata, job_dir, script, cores,
+    paste0("slots=", cores, ";memory_per_", if (executor$memory_per_core) "core" else "job",
+           "=", memory, "M", if (nzchar(executor$queue)) paste0(";queue=", executor$queue) else ""))
 }
 
 #' Configure a Slurm worker executor

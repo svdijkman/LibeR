@@ -10,7 +10,9 @@
 #' @param cfg LibeRary configuration.
 #' @param tiers Triage tiers to process.
 #' @param limit Maximum records to process.
-#' @param resume Reuse terminal decisions and existing catalogue entries.
+#' @param resume Reuse matching terminal decisions. A positive decision also
+#'   requires a receipt for the active catalogue revision and its model file.
+#'   Missing or mismatched receipts trigger a retry subject to `overwrite`.
 #' @param adjudicate Run automatic third-model adjudication.
 #' @param overwrite Update an existing catalogue entry.
 #' @param continue_on_error Continue remaining articles after an article error.

@@ -115,10 +115,16 @@ service_article_fixture <- function() {
   writeBin(charToRaw("fixture"), pdf)
   row <- data.frame(pmid = "123", local_path = pdf, title = "Fixture",
     doi = "", publisher = "", year = "", pmcid = "", triage_tier = "high")
-  cfg <- ingest_load_config()
+  cfg <- LibeRary:::DEFAULT_CONFIG
   cfg$deliberative$enabled <- FALSE
+  cfg$reproduction$enabled <- FALSE
+  cfg$data_dir <- root
+  cfg$inbox_dir <- file.path(root, "inbox")
+  cfg$cache_dir <- file.path(root, "cache")
   cfg$catalog_dir <- file.path(root, "catalog")
-  bundle <- list(bundle_path = root, source = list(sha256 = "source-fixture"))
+  dir.create(cfg$catalog_dir)
+  file.create(file.path(cfg$catalog_dir, ".skip-packaged-seed"))
+  bundle <- list(bundle_path = root, source = list(sha256 = LibeRary:::.library_file_sha256(pdf)))
   list(root = root, row = row, cfg = cfg, bundle = bundle)
 }
 
@@ -137,41 +143,154 @@ test_that("article service separates unavailable evidence from confirmed no-mode
       FALSE, TRUE, TRUE, function(...) NULL, function(...) NULL, ports)
     expect_identical(value$status, if (isFALSE(present)) "excluded_no_model" else "needs_review")
     expect_true(file.exists(value$decision_path))
+    ports$extract <- function(...) stop("must not repeat a non-publication decision")
+    again <- LibeRary:::.library_process_article(fixture$row, fixture$cfg,
+      TRUE, TRUE, TRUE, function(...) NULL, function(...) NULL, ports)
+    expect_true(again$reused)
   }
 })
+
+# Exercise the real staged catalogue swap with deterministic offline lanes.
+# Interruptions happen outside the publication transaction, leaving only the
+# durable files available to a fresh invocation.
+service_article_run <- function(fixture, resume = TRUE, interrupt = "", overwrite = TRUE,
+                                artifacts = LibeRary:::.library_article_artifacts) {
+  metadata <- list(pmid = "123", title = "Fixture", abstract = "", authors = character())
+  checkpoint <- function(step) if (identical(step, interrupt)) stop("interrupted ", step)
+  ports <- list(metadata = function(...) list(`123` = metadata),
+    prepare = function(...) fixture$bundle,
+    extract = function(...) {
+      checkpoint("extraction")
+      list(model_present = TRUE, status = "machine_consistent",
+           extraction = ingest_stub_extraction(metadata),
+           text = list(available = TRUE), vision = list(available = TRUE),
+           audit = list(marker = "offline"))
+    },
+    publish = function(...) {
+      checkpoint("before publication")
+      result <- ingest_publish_catalog_entry(...)
+      checkpoint("after publication")
+      result
+    }, artifacts = artifacts)
+  LibeRary:::.library_process_article(fixture$row, fixture$cfg,
+    resume, TRUE, overwrite, function(...) NULL, function(...) NULL, ports)
+}
 
 test_that("article resume retries publication when a saved decision has no catalogue entry", {
   fixture <- service_article_fixture()
   on.exit(unlink(fixture$root, recursive = TRUE), add = TRUE)
-  publications <- 0L
-  ports <- list(metadata = function(...) list(`123` = list(pmid = "123")),
-    prepare = function(...) fixture$bundle,
-    extract = function(...) list(model_present = TRUE, status = "machine_consistent",
-      extraction = list(), text = list(available = TRUE), vision = list(available = TRUE),
-      audit = list()),
-    publish = function(...) {
-      publications <<- publications + 1L
-      if (publications == 1L) stop("injected publication failure")
-      entry <- file.path(fixture$cfg$catalog_dir, "entries", "pmid_123")
-      dir.create(entry, recursive = TRUE)
-      jsonlite::write_json(list(schema_version = "1.5.0", library_id = "pmid_123",
-        version = "1.0.0", status = "machine_consistent", title = "Fixture", study = list(),
-        model = list(artifact = "model.ctl"),
-        provenance = list(source_document_sha256 = "source-fixture")),
-        file.path(entry, "manifest.json"), auto_unbox = TRUE)
-      writeLines("$PK", file.path(entry, "model.ctl"))
-      list(library_id = "pmid_123")
-    }, artifacts = LibeRary:::.library_article_artifacts)
-  run <- function() LibeRary:::.library_process_article(fixture$row, fixture$cfg,
-    TRUE, TRUE, TRUE, function(...) NULL, function(...) NULL, ports)
-  expect_error(run(), "injected publication failure")
+  expect_error(service_article_run(fixture, interrupt = "before publication"),
+               "interrupted before publication")
   expect_true(file.exists(file.path(fixture$root, "decision.json")))
-  resumed <- run()
-  expect_identical(publications, 2L)
+  resumed <- service_article_run(fixture)
   expect_false(isTRUE(resumed$reused))
   expect_identical(resumed$library_id, "pmid_123")
-  expect_true(run()$reused)
-  expect_identical(publications, 2L)
+  expect_identical(resumed$version, "1.0.0")
+  expect_true(service_article_run(fixture, interrupt = "extraction")$reused)
+  unlink(resumed$ctl_path)
+  expect_identical(service_article_run(fixture)$version, "1.0.1")
+})
+
+test_that("an older revision of the very same PDF cannot acknowledge a new decision", {
+  fixture <- service_article_fixture()
+  on.exit(unlink(fixture$root, recursive = TRUE), add = TRUE)
+  first <- service_article_run(fixture)
+  manifest <- function() jsonlite::read_json(first$manifest_path)
+  receipt <- manifest()$provenance$publication_receipt
+  schema <- jsonlite::read_json(system.file(
+    "schema", "article-publication-receipt.schema.json", package = "LibeRary", mustWork = TRUE
+  ))
+  expect_setequal(names(receipt), unlist(schema$required))
+  expect_identical(receipt$schema_version, "1.0.0")
+  expect_identical(receipt$library_id, first$library_id)
+  expect_identical(receipt$version, first$version)
+  expect_identical(receipt$decision_sha256, LibeRary:::.library_file_sha256(first$decision_path))
+  expect_identical(receipt$model_sha256, LibeRary:::.library_file_sha256(first$ctl_path))
+
+  expect_error(service_article_run(fixture, FALSE, "before publication"),
+               "interrupted before publication")
+  expect_identical(manifest()$provenance$publication_receipt, receipt)
+  decision <- jsonlite::read_json(first$decision_path)
+  expect_identical(decision$source_sha256, first$source_sha256)
+  expect_false(identical(decision$attempt_id, first$attempt_id))
+  expect_error(service_article_run(fixture, overwrite = FALSE), "already exists")
+  expect_identical(manifest()$version, "1.0.0")
+  second <- service_article_run(fixture)
+  expect_identical(second$version, "1.0.1")
+  archived <- jsonlite::read_json(file.path(first$entry_dir, "versions", "1.0.0", "manifest.json"))
+  expect_identical(archived$provenance$publication_receipt, receipt)
+  expect_true(service_article_run(fixture, interrupt = "extraction")$reused)
+})
+
+test_that("interruption during extraction retries and interruption after activation reuses", {
+  fixture <- service_article_fixture()
+  on.exit(unlink(fixture$root, recursive = TRUE), add = TRUE)
+  first <- service_article_run(fixture)
+  expect_error(service_article_run(fixture, FALSE, "extraction"), "interrupted extraction")
+  expect_identical(jsonlite::read_json(first$decision_path)$status, "processing")
+  expect_error(service_article_run(fixture, interrupt = "after publication"),
+               "interrupted after publication")
+  expect_true(service_article_run(fixture, interrupt = "extraction")$reused)
+  expect_identical(jsonlite::read_json(first$manifest_path)$version, "1.0.1")
+  library_review(first$library_id, "review", reviewer = "Fixture", root = fixture$cfg$catalog_dir)
+  expect_true(service_article_run(fixture, interrupt = "extraction")$reused)
+})
+
+test_that("legacy publication and altered model files cannot satisfy a receipt", {
+  fixture <- service_article_fixture()
+  on.exit(unlink(fixture$root, recursive = TRUE), add = TRUE)
+  first <- service_article_run(fixture)
+  legacy <- jsonlite::read_json(first$manifest_path)
+  legacy$provenance$publication_receipt <- NULL
+  LibeRary:::.library_atomic_write(legacy, first$manifest_path)
+  expect_identical(service_article_run(fixture)$version, "1.0.1")
+  writeLines("changed", first$ctl_path)
+  expect_identical(service_article_run(fixture)$version, "1.0.2")
+})
+
+test_that("a concurrent decision cannot supply another attempt's receipt", {
+  fixture <- service_article_fixture()
+  on.exit(unlink(fixture$root, recursive = TRUE), add = TRUE)
+  original_hash <- NULL
+  interleave <- function(bundle) {
+    repo <- LibeRary:::.library_article_artifacts(bundle)
+    write <- repo$write_decision
+    repo$write_decision <- function(decision) {
+      hash <- write(decision)
+      if (isTRUE(decision$model_present)) {
+        original_hash <<- LibeRary:::.library_file_sha256(repo$decision_path)
+        decision$attempt_id <- "concurrent-worker"
+        write(decision)
+      }
+      hash
+    }
+    repo
+  }
+  result <- service_article_run(fixture, artifacts = interleave)
+  receipt <- jsonlite::read_json(result$manifest_path)$provenance$publication_receipt
+  expect_identical(receipt$decision_sha256, original_hash)
+  expect_false(identical(original_hash, LibeRary:::.library_file_sha256(result$decision_path)))
+  expect_error(service_article_run(fixture, interrupt = "extraction"), "interrupted extraction")
+})
+
+test_that("only complete decisions can finish an article without publication", {
+  header <- list(schema_version = "1.5.0", pmid = "123", source_sha256 = "source",
+                 pipeline = "dual_lane_one_shot", pipeline_version = "3.1.0")
+  old <- c(header, list(status = "needs_review", model_present = NULL,
+                        completed_at = "2026-01-02T00:00:00.000Z",
+                        audit_artifact = "extraction-audit.json"))
+  terminal <- function(value) LibeRary:::.library_terminal_decision(value, header)
+  expect_true(terminal(old))
+  for (key in names(old)) expect_false(terminal(old[names(old) != key]), info = key)
+  old$model_present <- "false"
+  expect_false(terminal(old))
+  old$model_present <- FALSE
+  old$status <- "machine_consistent"
+  expect_false(terminal(old))
+  old$status <- "excluded_no_model"
+  expect_true(terminal(old))
+  old$model_present <- TRUE
+  expect_false(terminal(old))
 })
 
 test_that("catalogue builders are isolated and failed builds preserve prior revisions", {

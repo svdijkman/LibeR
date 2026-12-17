@@ -27,7 +27,9 @@ ingest_process_batch(
 
 \item{limit}{Maximum records to process.}
 
-\item{resume}{Reuse terminal decisions and existing catalogue entries.}
+\item{resume}{Reuse matching terminal decisions. A positive decision also
+requires a receipt for the active catalogue revision and its model file.
+Missing or mismatched receipts trigger a retry subject to \code{overwrite}.}
 
 \item{adjudicate}{Run automatic third-model adjudication.}
 

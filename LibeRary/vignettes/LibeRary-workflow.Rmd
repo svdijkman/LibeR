@@ -217,11 +217,17 @@ can resume at its last valid investigation stage. Papers without a recoverable m
 decision rather than an empty catalogue entry. Published models retain the
 source hash, parser, dual-lane audit, comparison, and adjudication.
 
-With `resume = TRUE`, only terminal decisions with the same source hash,
-pipeline, and prompt version are reused, including review-required decisions.
-Older one-shot decisions are therefore
-upgraded automatically. Use `resume = FALSE` for a deliberate re-extraction, in
-which case catalogue replacement uses the normal version-history path.
+With `resume = TRUE`, a completed decision must match the PMID, source hash,
+pipeline and prompt version and have an extraction audit. For a model, the
+active catalogue revision must also carry a matching publication receipt.
+The receipt records the entry ID, version and SHA-256 digests of the decision
+and model files. Starting a new extraction writes a `processing` decision with
+a fresh attempt ID. An earlier revision of the same PDF cannot satisfy it.
+
+Interruptions before publication or older positive decisions without receipts
+trigger a retry using valid cached stages. After catalogue activation, the
+receipt allows immediate reuse. Use `resume = FALSE` for deliberate
+re-extraction. The normal overwrite and version-history rules apply.
 
 ## LibeRation and LibeRties
 

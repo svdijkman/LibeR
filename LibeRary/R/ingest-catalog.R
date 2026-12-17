@@ -143,6 +143,12 @@ ingest_publish_catalog_entry <- function(metadata, extraction, cfg = NULL, statu
                            clinical_use = list()),
       relations = old_manifest$relations %||% list(same_compound = character(), prior_version = character(), mbma_pool = FALSE)
     )
+    if (!is.null(document_bundle$article_decision_sha256)) {
+      manifest$provenance$publication_receipt <- .library_article_receipt(
+        library_id, version, document_bundle$article_decision_sha256,
+        file.path(entry_dir, "model.ctl")
+      )
+    }
     checks <- library_validate(manifest = manifest, root = cfg$catalog_dir, check_artifact = FALSE)
     if (!checks$valid) stop(paste(checks$errors, collapse = "; "))
     .library_atomic_write(manifest, file.path(entry_dir, "manifest.json"))

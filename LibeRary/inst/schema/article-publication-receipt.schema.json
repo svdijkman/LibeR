@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://svdijkman.github.io/LibeRary/schema/article-publication-receipt-1.0.0.json",
+  "title": "LibeRary article publication receipt",
+  "description": "Stored in manifest.provenance.publication_receipt by the full-text article workflow.",
+  "type": "object",
+  "required": ["schema_version", "library_id", "version", "decision_sha256", "model_sha256"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "library_id": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "minLength": 1},
+    "decision_sha256": {
+      "description": "SHA-256 of the exact decision.json bytes for this extraction attempt.",
+      "type": "string", "pattern": "^[0-9a-f]{64}$"
+    },
+    "model_sha256": {
+      "description": "SHA-256 of model.ctl in the published revision.",
+      "type": "string", "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

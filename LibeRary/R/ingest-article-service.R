@@ -10,6 +10,24 @@
   published = .library_article_publication_present
 )
 
+.library_terminal_decision <- function(decision, header) {
+  required <- c("status", "completed_at", "model_present", "audit_artifact")
+  scalar <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+  if (!is.list(decision) || anyDuplicated(names(decision)) ||
+      !all(required %in% names(decision)) || !identical(decision[names(header)], header) ||
+      !scalar(header$source_sha256) || !scalar(decision$completed_at) ||
+      !scalar(decision$status) ||
+      !identical(decision$audit_artifact, "extraction-audit.json")) return(FALSE)
+  if (isTRUE(decision$model_present)) {
+    return(decision$status %in% c("machine_consistent", "machine_adjudicated", "needs_review"))
+  }
+  # JSON null explicitly records unresolved presence. A missing field does
+  # not establish either exclusion or review.
+  (identical(decision$model_present, FALSE) &&
+     decision$status %in% c("excluded_no_model", "needs_review")) ||
+    (is.null(decision$model_present) && identical(decision$status, "needs_review"))
+}
+
 .library_process_article <- function(row, cfg, resume, adjudicate, overwrite,
                                      log, article_prog,
                                      ports = .library_article_ports()) {
@@ -40,24 +58,30 @@
   article_prog(0.23, sprintf("PMID %s \u2014 document bundle ready (CPU/disk)", pmid),
                3L, pmid = pmid, stage = "document_preparation")
   decision_path <- artifacts$decision_path
+  header <- list(
+    schema_version = LIBRARY_SCHEMA_VERSION,
+    pipeline = if (isTRUE(cfg$deliberative$enabled)) {
+      "evidence_led_deliberative"
+    } else "dual_lane_one_shot",
+    pipeline_version = LIBRARY_PROMPT_VERSION,
+    source_sha256 = bundle$source$sha256,
+    pmid = pmid
+  )
   if (isTRUE(resume) && artifacts$has_decision()) {
     old <- artifacts$read_decision()
-    expected_pipeline <- if (isTRUE(cfg$deliberative$enabled)) {
-      "evidence_led_deliberative"
-    } else "dual_lane_one_shot"
-    if (identical(old$source_sha256 %||% "", bundle$source$sha256 %||% "") &&
-        identical(old$pipeline %||% "", expected_pipeline) &&
-        identical(old$pipeline_version %||% "", LIBRARY_PROMPT_VERSION) &&
-        old$status %in% c(
-          "excluded_no_model", "machine_consistent", "machine_adjudicated", "needs_review"
-        ) && (!isTRUE(old$model_present) ||
+    if (.library_terminal_decision(old, header) && artifacts$has_audit() &&
+        (!isTRUE(old$model_present) ||
           (ports$published %||% .library_article_publication_present)(
-            entry_id, cfg$catalog_dir, bundle))) {
+            entry_id, cfg$catalog_dir, bundle, attr(old, "decision_sha256")))) {
       article_prog(1, sprintf("PMID %s \u2014 reused completed article decision", pmid),
                    8L, pmid = pmid, stage = "reused", status = "done")
-      return(c(old, list(pmid = pmid, skipped = TRUE, reused = TRUE)))
+      return(c(old, list(skipped = TRUE, reused = TRUE)))
     }
   }
+  # A forced new run invalidates the old decision even if interrupted before
+  # its new audit or final decision is written. No temporary file is created.
+  header$attempt_id <- basename(tempfile("article-"))
+  artifacts$write_decision(c(header, list(status = "processing")))
   dual <- ports$extract(
     metadata, bundle, cfg, adjudicate = adjudicate,
     progress = function(value, message, stage) {
@@ -87,14 +111,7 @@
   confirmed_absent <- identical(dual$model_present, FALSE) &&
     dual$status %in% c("machine_consistent", "machine_adjudicated")
   status <- if (confirmed_absent) "excluded_no_model" else dual$status
-  decision <- list(
-    schema_version = LIBRARY_SCHEMA_VERSION,
-    pipeline = if (isTRUE(cfg$deliberative$enabled)) {
-      "evidence_led_deliberative"
-    } else "dual_lane_one_shot",
-    pipeline_version = LIBRARY_PROMPT_VERSION,
-    source_sha256 = bundle$source$sha256,
-    pmid = pmid,
+  decision <- c(header, list(
     triage_tier = if ("triage_tier" %in% names(row)) as.character(row$triage_tier[[1L]]) else "",
     status = status,
     model_present = dual$model_present,
@@ -109,8 +126,8 @@
     lane_issues = lane_issues,
     audit_artifact = "extraction-audit.json",
     completed_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
-  )
-  artifacts$write_decision(decision)
+  ))
+  decision_sha256 <- artifacts$write_decision(decision)
   if (confirmed_absent) {
     log(sprintf("PMID %s excluded: no recoverable model", pmid), "INFO")
     article_prog(1, sprintf("PMID %s \u2014 no recoverable model", pmid), 8L,
@@ -142,6 +159,7 @@
   )
   article_prog(0.93, sprintf("PMID %s \u2014 catalogue and reproduction planning (CPU/disk)", pmid),
                8L, pmid = pmid, stage = "publication")
+  bundle$article_decision_sha256 <- decision_sha256
   publication <- ports$publish(
     metadata, dual$extraction, cfg, status = catalog_status,
     raw_llm = dual$audit, library_id = entry_id, assessment = assessment,

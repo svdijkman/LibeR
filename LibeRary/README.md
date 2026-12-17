@@ -227,14 +227,23 @@ low_fetched <- ingest_fetch_institutional(
 low_processed <- ingest_process_batch(found$manifest_path, cfg = cfg, tiers = "low")
 ```
 
-`resume = TRUE` does **not** redo a decision made with the same source hash,
-pipeline, and prompt version. Each completed investigation stage is also
-content-addressed, so an interrupted article resumes without repeating valid
-LLM work. Review-required decisions are terminal too; use `resume = FALSE` when
-you deliberately want to revisit one after changing evidence or instructions.
-Older one-shot decisions are automatically reprocessed by the current
-deliberative pipeline. Set `resume = FALSE` to force deliberate re-extraction;
-a replacement catalogue entry is versioned and the prior artefact is retained.
+`ingest_process_batch(resume = TRUE)` reuses a completed decision when the
+PMID, source hash, pipeline and prompt version match and the audit is present.
+An exclusion or unresolved model-presence decision can finish without a
+catalogue entry. Use `resume = FALSE` to start a new attempt.
+
+For a model, the active manifest must also contain a
+[publication receipt](inst/schema/article-publication-receipt.schema.json)
+under `provenance.publication_receipt`. It binds the catalogue ID and version
+to the SHA-256 digests of the exact `decision.json` and `model.ctl` files.
+Each new attempt has a distinct ID in its decision, even for the same PDF.
+The staged revision includes the receipt. A restart after activation can
+reuse it even if the previous process never reported success.
+
+A missing, changed or legacy receipt triggers a retry using valid cached
+investigation stages. With the default `overwrite = TRUE`, a replacement
+archives the prior revision. With `overwrite = FALSE`, an existing entry
+blocks the replacement. The usual protection for validated entries applies.
 
 Generated NONMEM review drafts preserve the reported variability metric and
 convert it explicitly. For an exponential/log-normal random effect,

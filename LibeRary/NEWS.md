@@ -1,3 +1,11 @@
+# LibeRary development version
+
+- Full-text ingestion now records a publication receipt with each catalogue
+  revision. Resume retries interrupted attempts even when an older revision
+  came from the same PDF. An interruption after publication leaves the new
+  revision reusable. Older positive decisions without receipts are retried
+  under the configured overwrite policy.
+
 # LibeRary 0.8.2
 
 - Adds `ingest_reconcile_extractions()` as a scheduler-friendly boundary for

@@ -1,2 +1,18 @@
 CXX_STD = CXX17
+PKG_CPPFLAGS = -MMD -MP
 PKG_CXXFLAGS = -Wa,-mbig-obj
+
+# Keep R's shared library as the default target, before any header rules.
+all: $(SHLIB)
+$(OBJECTS): Makevars.win
+# Only compilation writes .d files. Disable R's extra .cpp.d scan on
+# missing files, including during clean and preclean.
+$(OBJECTS:.o=.d): ;
+-include $(OBJECTS:.o=.d)
+
+.PHONY: clean clean-deps
+shlib-clean: clean-deps
+clean: clean-deps
+	rm -f *.o *.obj *.dll symbols.rds
+clean-deps:
+	rm -f *.d

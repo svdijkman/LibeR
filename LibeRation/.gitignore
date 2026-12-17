@@ -1,6 +1,7 @@
 *.Rcheck/
 *.tar.gz
 src/*.o
+src/*.d
 src/*.obj
 src/*.so
 src/*.dll

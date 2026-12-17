@@ -2,7 +2,6 @@
 // [[Rcpp::plugins(cpp17)]]
 
 #include <Rcpp.h>
-#include <LibeRtAD/eigen_r.hpp>
 #include "native_optimizer_api.h"
 
 #include <algorithm>

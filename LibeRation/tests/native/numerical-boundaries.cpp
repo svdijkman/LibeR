@@ -9,6 +9,8 @@
 #include "native_event_column.h"
 #include "native_numeric_view.h"
 #include "native_optimizer_core.h"
+#include <Eigen/Cholesky>
+#include <Eigen/LU>
 #include <cmath>
 #include <atomic>
 #include <chrono>

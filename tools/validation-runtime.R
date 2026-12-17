@@ -40,7 +40,7 @@ liber_validation_clean_native_source <- function(package_dir) {
   if (!dir.exists(source_dir)) return(invisible(character()))
   generated <- list.files(
     source_dir,
-    pattern = "[.](o|obj|dll|so|dylib)$",
+    pattern = "[.](o|obj|dll|so|dylib|d)$",
     full.names = TRUE,
     recursive = FALSE,
     ignore.case = TRUE
@@ -203,7 +203,7 @@ liber_validation_git <- function(root) {
   provenance_status <- status_lines[!grepl(
     paste0(
       "(^|/)(Rplots[.]pdf|[.]RData|[.]Rhistory)$|",
-      "/src/(tmp[.]def|symbols[.]rds|[^/]+[.](o|obj|dll|so|dylib))$"
+      "/src/(tmp[.]def|symbols[.]rds|[^/]+[.](o|obj|dll|so|dylib|d))$"
     ),
     chartr("\\", "/", substring(status_lines, 4L)),
     ignore.case = TRUE

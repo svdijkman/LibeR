@@ -50,7 +50,7 @@
   }
   persist_run <- function(result, label, project_id = state$project,
                           run_model = state$model, run_data = state$data,
-                          parent_version = state$snapshot) {
+                          parent_version = state$snapshot, select = TRUE) {
     is_simulation <- is.data.frame(result) && "IPRED" %in% names(result)
     if (!repository$available() || is.null(project_id) ||
         (!inherits(result, "nm_fit") && !is_simulation)) return(NULL)
@@ -61,8 +61,8 @@
     id <- repository$save_run(project_id, parent_version, result, label = label,
       model = run_model, data = run_data
     )
-    invalidate_ai_context()
-    if (identical(project_id, state$project)) {
+    if (identical(project_id, state$project)) invalidate_ai_context()
+    if (isTRUE(select) && identical(project_id, state$project)) {
       state$snapshot <- parent_version
       state$run <- id
       state$diagnostics <- list()
@@ -149,6 +149,7 @@
         state$run <- NULL
         state$diagnostics <- list()
         reset_lazy_payloads(data = FALSE)
+        update_fit(NULL)
         structure(list(), class = "liber_gui_validation")
       }))
     }
@@ -226,7 +227,6 @@
         if (length(ids) != 2L) {
           .nm_stop("Select exactly two estimation runs to compare.")
         }
-        state$comparison_open <- TRUE
         start_background(
           "comparison",
           list(
@@ -240,6 +240,7 @@
             project = state$project, ids = ids
           )
         )
+        state$comparison_open <- TRUE
         structure(list(), class = "liber_gui_background_started")
       }))
     }

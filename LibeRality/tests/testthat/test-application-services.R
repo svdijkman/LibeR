@@ -44,7 +44,7 @@ test_that("design operation requests preserve controls and reject stale results"
   executor <- list(
     start = function(...) requests[[length(requests) + 1L]] <<- list(...),
     signal = function() signals <<- signals + 1L,
-    notify = function() invisible(NULL), cancel = function() TRUE
+    notify = function() invisible(NULL), cancel = function(id) identical(id, "current")
   )
   service <- .lity_design_operation_service(state, executor)
   service$handle("simulate", list(n = 3L, seed = 81L, fit = TRUE, method = "FO"))
@@ -56,12 +56,21 @@ test_that("design operation requests preserve controls and reject stale results"
   expect_identical(state$status$level, "warning")
   service$accept(list(status = "completed", metadata = list(operation = "simulate", revision = 7L, n = 3L), result = "current"))
   expect_identical(state$simulation, "current")
-  service$handle("cancel_task", list())
+  service$handle("cancel_task", list(id = "old"))
+  expect_identical(state$status$level, "success")
+  service$handle("cancel_task", list(id = "current"))
   expect_identical(state$status$level, "warning")
+  state$revision <- 8L
+  service$accept(list(status = "failed", metadata = requests[[1L]]$metadata, error = "old"))
+  expect_false(identical(state$status$level, "error"))
+  service$accept(list(status = "completed", metadata = list(operation = "report", revision = 7L),
+                      result = "old-report"))
+  expect_false(identical(state$status$level, "success"))
 })
 
 test_that("model preview requires matching selection before applying", {
   state <- new.env(parent = emptyenv())
+  state$revision <- 1L
   state$design <- lity_example()$design
   model <- state$design$model
   messages <- list()
@@ -75,4 +84,10 @@ test_that("model preview requires matching selection before applying", {
   expect_identical(state$model_candidate$key, "chosen")
   expect_identical(vapply(messages, `[[`, logical(1), "busy"), c(TRUE, FALSE))
   expect_error(service$handle("model_apply", list(key = "other")), "Preview")
+  service$handle("model_preview", list(key = "chosen", requestId = "new"))
+  expect_error(service$handle("model_apply", list(key = "chosen", requestId = "old")), "Preview")
+  state$revision <- 2L
+  expect_error(service$handle("model_apply", list(key = "chosen", requestId = "new")), "Preview")
+  expect_error(service$handle("model_preview", list(key = "missing")), "Unknown")
+  expect_null(state$model_candidate)
 })

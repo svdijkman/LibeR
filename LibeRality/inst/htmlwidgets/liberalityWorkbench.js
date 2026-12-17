@@ -7,9 +7,39 @@
   // LibeRality/inst/workbench-src/transport/shiny.js
   function emit(props, action, detail) {
     if (!window.Shiny || !window.Shiny.setInputValue) return;
+    var event = Object.assign({ action, nonce: Date.now() }, detail || {});
+    if (props.task && props.task.scope) {
+      event.requestScope = props.task.scope;
+      if (props.workflow && [
+        "evaluate",
+        "simulate",
+        "optimise",
+        "report",
+        "queue",
+        "model_preview",
+        "model_control_preview",
+        "model_apply"
+      ].indexOf(action) >= 0) {
+        event.selectionRevision = props.workflow.revision;
+      }
+      if (action === "model_preview" || action === "model_control_preview") {
+        event.requestId = "preview-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+        window.dispatchEvent(new CustomEvent("liberality:model-browser", { detail: {
+          scope: event.requestScope,
+          selectionRevision: event.selectionRevision,
+          requestId: event.requestId,
+          pending: true,
+          busy: true,
+          applied: false,
+          preview: null,
+          error: null,
+          selectedKey: event.key || "control:" + event.path
+        } }));
+      }
+    }
     window.Shiny.setInputValue(
       (props.inputId || "liberality_workbench") + "_event",
-      Object.assign({ action, nonce: Date.now() }, detail || {}),
+      event,
       { priority: "event" }
     );
   }
@@ -1406,7 +1436,7 @@
                 { className: "ly-modal-actions" },
                 e(Button, { onClick: p.onClose }, "Cancel"),
                 e(Button, { className: "ly-primary", disabled: p.browser.busy, onClick: /* @__PURE__ */ __name(function() {
-                  emit(p.owner, "model_apply", { key: selected[0], covariates: covariates[0] });
+                  emit(p.owner, "model_apply", { key: selected[0], requestId: p.browser.requestId, covariates: covariates[0] });
                 }, "onClick") }, "Use this model")
               )
             ) : e(Empty, { title: "Select a model", detail: "The structural definition, parameter source, compartments, and compatibility checks will appear here." })
@@ -1761,6 +1791,11 @@
     var selectedArm = React.useState(list(props.arms)[0] ? props.arms[0].id : null);
     var modelBrowser = React.useState(props.modelBrowser || { catalogue: { records: [], messages: {} }, preview: null, selectedKey: "", busy: false });
     var task = window.LibeRDesign.taskState.use(React, props.inputId, props.task);
+    var scope = props.task && props.task.scope, revision = props.workflow && props.workflow.revision;
+    var browser = modelBrowser[0];
+    if (scope && (browser.scope !== scope || browser.selectionRevision !== revision)) {
+      browser = props.modelBrowser || {};
+    }
     var previousEvaluation = React.useRef(props.evaluation && props.evaluation.id);
     var previousOptimisation = React.useRef(props.optimisation && props.optimisation.elapsed);
     var previousSimulation = React.useRef(props.simulation && props.simulation.elapsed);
@@ -1820,17 +1855,18 @@
     React.useEffect(function() {
       function update(event) {
         var detail = event.detail || {};
+        if (scope && (detail.scope !== scope || detail.selectionRevision !== revision)) return;
         modelBrowser[1](function(current) {
+          if (scope && !detail.pending && detail.requestId !== current.requestId) return current;
           return Object.assign({}, current, detail, { catalogue: detail.catalogue || current.catalogue });
         });
-        if (detail.applied) close();
       }
       __name(update, "update");
       window.addEventListener("liberality:model-browser", update);
       return function() {
         window.removeEventListener("liberality:model-browser", update);
       };
-    }, []);
+    }, [scope, revision]);
     var design = props.design || {}, evaluation = props.evaluation || {}, info = evaluation.information || {};
     var optimisation = props.optimisation || {}, simulation = props.simulation;
     var arm = list(props.arms).filter(function(x) {
@@ -1899,7 +1935,7 @@
         e(
           Panel,
           { title: "Structural and statistical model", subtitle: "The model is copied into this design with immutable provenance" },
-          e(ModelSummary, { model: props.model, owner: props, browser: modelBrowser[0], editable: true })
+          e(ModelSummary, { key: scope ? scope + "-" + revision : void 0, model: props.model, owner: props, browser, editable: true })
         ),
         e(
           "div",

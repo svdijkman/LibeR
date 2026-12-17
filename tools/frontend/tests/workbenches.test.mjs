@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import {parse} from 'acorn';
 import {analyze} from 'eslint-scope';
@@ -80,4 +81,87 @@ test('Shiny patches remain deferred, scoped and inert after unmount/remount',()=
   app.handlers['liber-workbench-patch']({inputId:'second',jobs:[{id:'second-job'}]});app.flushTimers();
   assert.equal(second.value.jobs[0].id,'second-job');
   unmount();assert.equal(app.listeners.get('window:liber-workbench-patch').size,0);
+});
+
+test('plot patches cannot outlive a selection, a full render or a same-input reconnect',async()=>{
+  const file=path.join(root,'LibeRation/inst/workbench-src/state/workbench-patch.js');
+  const {reduceWorkbenchPatch,projectWorkbenchPatch}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(file,'utf8')).toString('base64'));
+  const props={inputId:'workbench',task:{scope:'one'},workspace:{current_run:'same'},
+    server:{selectionRevision:4,patchRevision:0,queue_id:'local'},fit:{available:false}};
+  const patch={inputId:'workbench',scope:'one',selectionRevision:4,patchRevision:1,queueId:'local',
+    run:'same',fit:{available:true,ofv:42},diagnostics:{vpc:{image:'old'}}};
+  let live=reduceWorkbenchPatch({},patch,props);
+  assert.equal(projectWorkbenchPatch(props,live).fit.ofv,42);
+  for(const changed of [
+    {...props,server:{...props.server,selectionRevision:6}},
+    {...props,server:{...props.server,patchRevision:1}},
+    {...props,task:{scope:'two'}}
+  ]){
+    assert.equal(projectWorkbenchPatch(changed,live).fit.available,false);
+    assert.deepEqual(reduceWorkbenchPatch({},patch,changed),{});
+  }
+  const fresh={...props,server:{...props.server,selectionRevision:6,patchRevision:1}};
+  live=reduceWorkbenchPatch(live,{...patch,selectionRevision:6,patchRevision:3,fit:{ofv:11},diagnostics:{npc:{image:'new'}}},fresh);
+  assert.equal(projectWorkbenchPatch(fresh,live).diagnostics.vpc,undefined);
+  assert.equal(reduceWorkbenchPatch(live,{...patch,selectionRevision:6,patchRevision:2},fresh),live);
+  assert.equal(reduceWorkbenchPatch(live,{...patch,patchRevision:4},fresh),live);
+  assert.equal(reduceWorkbenchPatch(live,{...patch,selectionRevision:6,queueId:'other',patchRevision:4},fresh),live);
+  assert.equal(projectWorkbenchPatch(fresh,live).fit.ofv,11);
+  const app=harness(fs.readFileSync(path.join(root,'LibeRation/inst/htmlwidgets/liberWorkbench.js'),'utf8'));
+  app.render(props);let unmount=app.mount();
+  app.handlers['liber-workbench-patch'](patch);
+  unmount();
+  app.render({...props,task:{scope:'two'}});unmount=app.mount();app.flushTimers();
+  const latest=app.states.filter(s=>s.component==='LibeRWorkbench'&&s.slot===0).at(-1);
+  assert.deepEqual(canonical(latest.value),{});
+  app.handlers['liber-workbench-patch']({...patch,scope:'two'});app.flushTimers();
+  assert.equal(latest.value.fit.ofv,42);
+  unmount();
+});
+
+test('task notifications cannot revive cancelled work or overwrite a reconnected session',()=>{
+  const app=harness('');
+  delete app.window.LibeRDesign.taskState;
+  vm.runInContext(fs.readFileSync(path.join(root,'tools/shared/gui/liber-design-system.js'),'utf8'),app.context);
+  const use=app.window.LibeRDesign.taskState.use,React=app.context.React;
+  const task={scope:'one',revision:1,inputId:'same',id:'old',running:true};
+  use(React,'same',task);
+  let unmount=app.mount();
+  const notify=app.handlers['liber-task-state'];
+  notify({...task,revision:2,running:false});notify(task);
+  assert.equal(app.states[0].value.running,false);
+  unmount();
+  use(React,'same',{...task,scope:'two',revision:0,running:false});unmount=app.mount();
+  notify({...task,revision:3});assert.equal(app.states[1].value.running,false);
+  notify({...task,scope:'two',id:'new'});assert.equal(app.states[1].value.id,'new');
+  unmount();
+});
+
+test('new model preview supersedes an older request even with the same selected key',()=>{
+  const app=harness(fs.readFileSync(path.join(root,'LibeRality/inst/htmlwidgets/liberalityWorkbench.js'),'utf8'));
+  app.render({inputId:'workbench',task:{scope:'one'},workflow:{revision:4}});
+  const unmount=app.mount(),notify=app.handlers['liberality-model-browser'];
+  const browser=app.states.find(s=>s.component==='App'&&s.slot===4);
+  const pending={scope:'one',selectionRevision:4,selectedKey:'model',requestId:'new'};
+  app.window.dispatchEvent({type:'liberality:model-browser',detail:{...pending,pending:true}});
+  notify({...pending,preview:{name:'current'}});
+  for(const stale of [{requestId:'old'},{scope:'other'},{selectionRevision:3}]) {
+    notify({...pending,...stale,preview:{name:'old'}});
+    assert.equal(browser.value.preview.name,'current');
+  }
+  unmount();
+});
+
+test('benchmark logs reject replay, superseded processes and deferred callbacks after unmount',()=>{
+  const app=harness(fs.readFileSync(path.join(root,'LibeRtAD/inst/htmlwidgets/libertadWorkbench.js'),'utf8'));
+  app.render({inputId:'workbench',task:{scope:'one'},ecosystemId:'new',ecosystemLog:['start']});
+  const unmount=app.mount(),notify=app.handlers['libertad-workbench-patch'];
+  const log=app.states.find(s=>s.component==='Workbench'&&s.slot===5);
+  const patch={inputId:'workbench',scope:'one',ecosystemId:'new',offset:1,ecosystemLogAppend:['next']};
+  notify({...patch,ecosystemId:'old',ecosystemLogAppend:['wrong']});
+  notify({...patch,scope:'other',ecosystemLogAppend:['wrong']});
+  notify(patch);notify(patch);app.flushTimers();
+  assert.deepEqual(canonical(log.value),['start','next']);
+  notify({...patch,offset:2});unmount();app.flushTimers();
+  assert.deepEqual(canonical(log.value),['start','next']);
 });

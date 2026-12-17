@@ -99,7 +99,11 @@
           name = as.character(event$name %||% "Imported dataset")
         )
         state$data <- dataset
-        state$data_payload <- FALSE
+        state$snapshot <- NULL
+        state$run <- NULL
+        state$diagnostics <- list()
+        reset_lazy_payloads()
+        update_fit(NULL)
         structure(list(), class = "liber_gui_validation")
       }))
     }
@@ -213,6 +217,7 @@
         state$run <- NULL
         state$diagnostics <- list()
         reset_lazy_payloads(data = FALSE)
+        update_fit(NULL)
         structure(list(), class = "liber_gui_validation")
       }))
     }

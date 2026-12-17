@@ -3,10 +3,16 @@
   registry$jobs <- list()
   registry$completed <- list()
   registry$session <- session
+  # Opaque display identity, independent of Shiny credentials and R's RNG.
+  registry$scope <- basename(tempfile("gui-"))
+  registry$revision <- 0L
+  registry$closed <- FALSE
   class(registry) <- "liber_task_registry"
   if (!is.null(session) && is.function(session$onSessionEnded)) {
     session$onSessionEnded(function() {
+      registry$closed <- TRUE
       .liber_shared_task_cancel_all(registry)
+      registry$completed <- list()
     })
   }
   registry
@@ -80,6 +86,7 @@
     registry, package, fun, args = list(), label = fun, metadata = list(),
     replace = FALSE) {
   registry <- .liber_shared_task_require_registry(registry)
+  if (isTRUE(registry$closed)) stop("Background task session ended.", call. = FALSE)
   if (!requireNamespace("callr", quietly = TRUE)) {
     stop(
       "Non-blocking GUI tasks require the `callr` package.",
@@ -161,6 +168,7 @@
     metadata = metadata, process = process, stdout = character(),
     stderr = character(), started_at = Sys.time(), status = "running"
   )
+  registry$revision <- registry$revision + 1L
   id
 }
 
@@ -172,11 +180,13 @@
 .liber_shared_task_snapshot <- function(registry) {
   registry <- .liber_shared_task_require_registry(registry)
   if (!length(registry$jobs)) {
-    return(list(running = FALSE, id = "", label = "", cancellable = FALSE))
+    return(list(running = FALSE, id = "", label = "", cancellable = FALSE,
+                scope = registry$scope, revision = registry$revision))
   }
   job <- registry$jobs[[1L]]
   list(
     running = TRUE, id = job$id, label = job$label,
+    scope = registry$scope, revision = registry$revision,
     cancellable = TRUE, started_at = format(
       job$started_at, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC"
     )
@@ -215,6 +225,7 @@
     }
     registry$completed[[id]] <- job
     registry$jobs[[id]] <- NULL
+    registry$revision <- registry$revision + 1L
   }
   invisible(TRUE)
 }
@@ -243,8 +254,31 @@
     job$finished_at <- Sys.time()
     registry$completed[[current]] <- job
     registry$jobs[[current]] <- NULL
+    registry$revision <- registry$revision + 1L
   }
   invisible(length(ids) > 0L)
+}
+
+.liber_shared_task_event_current <- function(registry, event, selection_revision = NULL) {
+  # Keep untagged events from the original widget API working. Once stamped,
+  # requests belong to the session and selection used to construct the event.
+  if (isTRUE(registry$closed)) return(FALSE)
+  if (!is.null(event$requestScope) && !identical(event$requestScope, registry$scope)) {
+    return(FALSE)
+  }
+  revision <- event$selectionRevision
+  is.null(revision) || (is.numeric(revision) && isTRUE(revision == selection_revision))
+}
+
+.liber_shared_task_cancel_request <- function(registry, id) {
+  # Only internal teardown/replacement is allowed to cancel without an ID.
+  if (!is.character(id) || length(id) != 1L || is.na(id) || !nzchar(id)) {
+    return(invisible(FALSE))
+  }
+  cancelled <- .liber_shared_task_cancel(registry, id)
+  # GUI callers acknowledge cancellation immediately and stop polling.
+  if (cancelled) registry$completed[[id]] <- NULL
+  invisible(cancelled)
 }
 
 .liber_shared_task_cancel_all <- function(registry) {

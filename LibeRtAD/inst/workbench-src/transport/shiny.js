@@ -3,8 +3,11 @@
 
   function emit(props, action, detail) {
     if (!window.Shiny || !window.Shiny.setInputValue) return;
+    var event=Object.assign({ action: action, nonce: Date.now() }, detail || {});
+    if (props.task && props.task.scope) event.requestScope=props.task.scope;
+    if (action==="stop_ecosystem") event.ecosystemId=props.ecosystemId;
     window.Shiny.setInputValue((props.inputId || "libertad_workbench") + "_event",
-      Object.assign({ action: action, nonce: Date.now() }, detail || {}), { priority: "event" });
+      event, { priority: "event" });
   }
 
 export { emit };

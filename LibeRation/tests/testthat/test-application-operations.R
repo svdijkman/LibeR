@@ -105,6 +105,115 @@ test_that("background diagnostics persist without replacing a different selected
   expect_identical(state$diagnostics, list(current = TRUE))
 })
 
+test_that("returning to the same run never revives an earlier plot or report", {
+  state <- new.env(parent = emptyenv())
+  state$project <- "project"
+  state$run <- "same-id"
+  state$selection_revision <- 1L
+  state$fit <- structure(list(), class = "nm_fit")
+  state$result <- "current"
+  ports <- liber_operation_test_ports()
+  ports$send_workbench_patch <- function(...) stop("stale patch")
+  ports$view$fit <- function(...) stop("stale GOF projected")
+  accept <- .liber_result_acceptance(state, list(), list(), ports)
+  metadata <- list(project = state$project, run = state$run,
+                   selection_revision = state$selection_revision)
+  state$run <- "other"
+  state$selection_revision <- 2L
+  state$run <- "same-id"
+  state$selection_revision <- 3L
+  for (operation in c("gof", "hmm", "kalman", "report", "report_design",
+                      "ai_context", "report_ai_context")) {
+    accept(list(metadata = c(metadata, list(operation = operation)), result = list(old = TRUE)))
+  }
+  expect_identical(state$result, "current")
+  expect_null(state$report)
+  expect_null(state$ai_context)
+  expect_null(state$report_ai_context)
+  # An unsaved fit is a real selection, never a wildcard.
+  metadata <- list(operation = "gof", project = "project", run = NULL,
+                   selection_revision = 3L)
+  accept(list(metadata = metadata, result = list(old = TRUE)))
+  expect_null(state$gof_payload)
+})
+
+test_that("a delayed fit is saved under its submitted version without selecting it", {
+  state <- new.env(parent = emptyenv())
+  state$project <- "project"
+  state$selection_revision <- 1L
+  state$snapshot <- "submitted"
+  state$model <- .liber_model_template(1L)
+  state$fit <- structure(list(), class = "nm_fit")
+  state$result <- "current"
+  metadata <- list(operation = "estimate", project = state$project,
+                   parent_version = state$snapshot, model = state$model,
+                   selection_revision = state$selection_revision)
+  saved <- list()
+  repository <- list(
+    available = function() TRUE,
+    save_run = function(project, parent, result, ...) {
+      saved <<- list(project, parent, result)
+      "completed"
+    },
+    read_dataset = function(...) "new-data"
+  )
+  ports <- liber_operation_test_ports()
+  ports$reset_lazy_payloads <- function(...) {
+    state$selection_revision <- state$selection_revision + 1L
+  }
+  ports$update_fit <- function(fit) state$fit <- fit
+  selection <- .liber_selection_service(state, repository, ports)
+  accept <- .liber_result_acceptance(state, repository, selection, ports)
+  model <- .liber_model_service(state, repository, ports)
+  model$handle("update_model", list())
+  expect_null(state$fit)
+  result <- structure(list(old = TRUE), class = "nm_fit")
+  accept(list(metadata = metadata, result = result))
+  expect_identical(saved, list("project", "submitted", result))
+  expect_null(state$snapshot)
+  expect_null(state$run)
+  expect_null(state$fit)
+  expect_identical(state$result, "current")
+  metadata$selection_revision <- state$selection_revision
+  accept(list(metadata = metadata, result = result))
+  expect_identical(state$fit, result)
+  expect_identical(state$run, "completed")
+  model$handle("load_csv", list())
+  expect_null(state$fit)
+  expect_null(state$run)
+  expect_null(state$snapshot)
+  expect_identical(state$data, "new-data")
+})
+
+test_that("repeat lazy requests cannot terminate the session or replace a worker", {
+  app <- liber_gui(workspace = tempfile("gui-busy-"), queue = FALSE, launch.browser = NULL)
+  shiny::testServer(app[["serverFuncSource"]](), {
+    session$setInputs(liber_workbench_event = list(action = "noop"))
+    state$fit <- structure(list(), class = "nm_fit")
+    tasks$jobs$first <- list(
+      id = "first", label = "Preparing plot", started_at = Sys.time(),
+      metadata = list(operation = "gof", selection_revision = state$selection_revision,
+                      success = "Loaded GOF view data", project = state$project, run = state$run),
+      process = list(is_alive = function() TRUE, kill = function() invisible(NULL))
+    )
+    session$setInputs(liber_workbench_event = list(action = "load_payload", kind = "gof"))
+    expect_identical(names(tasks$jobs), "first")
+    expect_identical(state$log_current, "Workbench ready")
+    session$setInputs(liber_workbench_event = list(
+      action = "ai_context_request", project = "", requestId = "second"
+    ))
+    expect_identical(state$ai_context$request_id, "second")
+    expect_false(state$ai_context$available)
+    expect_match(state$ai_context$message, "already running")
+    expect_identical(names(tasks$jobs), "first")
+    session$setInputs(liber_workbench_event = list(action = "cancel_task", id = "old"))
+    expect_identical(names(tasks$jobs), "first")
+    session$setInputs(liber_workbench_event = list(action = "cancel_task", id = "first"))
+    session$setInputs(liber_workbench_event = list(action = "cancel_task", id = "first", nonce = 2))
+    expect_length(tasks$jobs, 0L)
+  })
+})
+
 test_that("AI evidence index does not hydrate run payloads", {
   accesses <- character()
   records <- data.frame(id = c("version", "run"), entry_type = c("version", "run"),

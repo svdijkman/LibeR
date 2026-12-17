@@ -3,8 +3,24 @@
 
   function emit(props, action, detail) {
     if (!window.Shiny || !window.Shiny.setInputValue) return;
+    var event=Object.assign({ action: action, nonce: Date.now() }, detail || {});
+    if (props.task && props.task.scope) {
+      event.requestScope=props.task.scope;
+      if (props.workflow && ["evaluate","simulate","optimise","report","queue",
+          "model_preview","model_control_preview","model_apply"].indexOf(action)>=0) {
+        event.selectionRevision=props.workflow.revision;
+      }
+      if (action==="model_preview" || action==="model_control_preview") {
+        event.requestId="preview-"+Date.now()+"-"+Math.random().toString(16).slice(2);
+        window.dispatchEvent(new CustomEvent("liberality:model-browser",{detail:{
+          scope:event.requestScope,selectionRevision:event.selectionRevision,
+          requestId:event.requestId,pending:true,busy:true,applied:false,preview:null,error:null,
+          selectedKey:event.key||"control:"+event.path
+        }}));
+      }
+    }
     window.Shiny.setInputValue((props.inputId || "liberality_workbench") + "_event",
-      Object.assign({ action: action, nonce: Date.now() }, detail || {}), { priority: "event" });
+      event, { priority: "event" });
   }
   function installModelBrowserHandler() {
     if (!window.Shiny || !window.Shiny.addCustomMessageHandler || window.__liberalityModelBrowserHandler) return;

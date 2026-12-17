@@ -70,9 +70,16 @@ liberality_gui <- function(design = NULL, criterion = lity_criterion_D(), queue 
       nzchar(Sys.getenv("SHINYAPPS_ACCOUNT", ""))
     repository <- .lity_application_repository(workspace, library_root)
     design_service <- .lity_design_session(state, repository)
+    notify_browser <- function(message) {
+      event <- input$liberality_workbench_event
+      session$sendCustomMessage("liberality-model-browser", c(list(
+        scope = tasks$scope, requestId = event$requestId,
+        selectionRevision = event$selectionRevision %||% state$revision
+      ), message))
+    }
     model_service <- .lity_model_selection_service(
       state, repository, model_catalogue,
-      notify_browser = function(message) session$sendCustomMessage("liberality-model-browser", message)
+      notify_browser = notify_browser
     )
     operation_service <- .lity_design_operation_service(
       state,
@@ -81,7 +88,7 @@ liberality_gui <- function(design = NULL, criterion = lity_criterion_D(), queue 
         signal = function() task_signal(task_signal() + 1L),
         notify = function() .liber_shared_task_notify(session, "liberality_workbench", tasks),
         report_path = function() tempfile("LibeRality-report-", fileext = ".html"),
-        cancel = function() .liber_shared_task_cancel_all(tasks)
+        cancel = function(id) .liber_shared_task_cancel_request(tasks, id)
       ),
       queue = queue,
       notify_error = function(message) shiny::showNotification(message, type = "error", duration = 9)
@@ -101,6 +108,7 @@ liberality_gui <- function(design = NULL, criterion = lity_criterion_D(), queue 
     shiny::observeEvent(input$liberality_workbench_event, {
       event <- input$liberality_workbench_event
       action <- as.character(event$action %||% "")
+      if (!.liber_shared_task_event_current(tasks, event, state$revision)) return()
       tryCatch({
         if (action == "set_criterion") {
           design_service$handle(action, event)
@@ -165,7 +173,7 @@ liberality_gui <- function(design = NULL, criterion = lity_criterion_D(), queue 
       }, error = function(error) {
         state$status <- list(level = "error", text = conditionMessage(error))
         if (action %in% c("model_preview", "model_control_preview", "model_apply")) {
-          session$sendCustomMessage("liberality-model-browser", list(
+          notify_browser(list(
             busy = FALSE, applied = FALSE, error = conditionMessage(error)
           ))
         }

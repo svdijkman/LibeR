@@ -1,3 +1,8 @@
+# LibeRality development version
+
+- Prevents late design previews and calculations from replacing the current
+  selection and ties cancellation to the active request.
+
 # LibeRality 0.3.1
 
 - Reuses bounded, guarded LibeRation prediction plans across repeated design

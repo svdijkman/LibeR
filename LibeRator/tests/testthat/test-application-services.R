@@ -69,6 +69,14 @@ test_that("clinical workflow requests retain policies and reject stale evidence"
                    list(WT = list(method = "locf", max_age = 48)))
   job <- list(status = "completed", metadata = request$metadata,
               result = list(diagnostics = list(elapsed_total_seconds = 1)))
+  state$model_id <- "different-model"
+  service$accept(job)
+  expect_length(effects, 0L)
+  state$model_id <- "model"
+  state$endpoint_id <- "different-endpoint"
+  service$accept(job)
+  expect_length(effects, 0L)
+  state$endpoint_id <- "endpoint"
   patient$revision <- 2L
   service$accept(job)
   expect_length(effects, 0L)
@@ -77,6 +85,43 @@ test_that("clinical workflow requests retain policies and reject stale evidence"
   service$accept(job)
   expect_identical(effects, c("save", "invalidate"))
   expect_identical(state$status$level, "success")
+})
+
+test_that("predictions require current evidence, assessment and candidate selection", {
+  state <- new.env(parent = emptyenv())
+  state$patient_id <- "patient"
+  state$drug_id <- "drug-a"
+  state$regimen <- list(assessment_id = "first", summary = data.frame(candidate_id = "candidate"))
+  state$selected_candidate <- "candidate"
+  patient <- list(revision = 1L, assessments = list(list(assessment_id = "first", analyte = "Drug A")))
+  request <- NULL
+  service <- .lator_workflow_service(
+    state, list(patient_get = function(id) patient), list(),
+    list(start = function(...) request <<- list(...),
+         signal = function() invisible(NULL), notify = function() invisible(NULL)),
+    function(...) invisible(NULL), function() invisible(NULL),
+    notify_error = function(...) stop("stale failure was published")
+  )
+  service$handle("predict_regimen", list())
+  job <- list(status = "completed", metadata = request$metadata, result = list(value = 1))
+  expect_identical(job$metadata$patient_revision, patient$revision)
+  patient$revision <- 2L
+  service$accept(job)
+  expect_null(state$prediction)
+  service$accept(list(status = "failed", metadata = request$metadata, error = "old"))
+  patient$revision <- 1L
+  patient$assessments[[1L]]$assessment_id <- "second"
+  service$accept(job)
+  expect_null(state$prediction)
+  patient$assessments[[1L]]$assessment_id <- "first"
+  service$handle("select_regimen", list(id = "candidate"))
+  service$handle("select_regimen", list(id = "candidate"))
+  service$accept(job)
+  expect_null(state$prediction)
+  service$handle("predict_regimen", list())
+  job$metadata <- request$metadata
+  service$accept(job)
+  expect_identical(state$prediction, job$result)
 })
 
 test_that("patient projection consumes supplied records without repository reads", {

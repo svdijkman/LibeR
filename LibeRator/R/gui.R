@@ -164,7 +164,7 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
       regimen = NULL, selected_candidate = NULL, prediction = NULL,
       model_selection = NULL,
       model_library = list(), model_library_loaded = FALSE,
-      data_revision = 0L,
+      data_revision = 0L, selection_revision = 0L,
       status = list(level = "info", text = "Workbench ready")
     )
     invalidate_workspace_data <- function() {
@@ -197,7 +197,7 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
         start = function(...) .liber_shared_task_start(tasks, ...),
         signal = function() task_signal(task_signal() + 1L),
         notify = function() .liber_shared_task_notify(session, "liberator_workbench", tasks),
-        cancel = function() .liber_shared_task_cancel_all(tasks)
+        cancel = function(id) .liber_shared_task_cancel_request(tasks, id)
       ),
       require_selection = require_selection,
       invalidate_workspace_data = invalidate_workspace_data,
@@ -255,7 +255,7 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
     workbench_payload <- shiny::reactive({
       shiny::req(state$workspace)
       state$data_revision
-      .lator_gui_payload(
+      payload <- .lator_gui_payload(
         state$workspace, state$patient_id, state$models,
         available_endpoints(),
         state$model_id, state$endpoint_id, state$regimen,
@@ -273,6 +273,8 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
         model_library_available = model_library_available,
         model_library_reason = model_library_reason
       )
+      payload$selectionRevision <- state$selection_revision
+      payload
     })
 
     output$lator_workbench <- renderLiberatorWorkbench({
@@ -281,6 +283,7 @@ lator_gui <- function(workspace = NULL, path = NULL, passphrase = NULL, key = NU
 
     shiny::observeEvent(input$liberator_workbench_event, {
       event <- input$liberator_workbench_event; action <- as.character(event$action %||% "")
+      if (!.liber_shared_task_event_current(tasks, event, state$selection_revision)) return()
       tryCatch({
         if (action == "select_patient") {
           therapy_service$handle(action, event)

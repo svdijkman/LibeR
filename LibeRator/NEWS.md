@@ -1,3 +1,8 @@
+# LibeRator development version
+
+- Checks the active patient and treatment selection before accepting worker
+  results and ignores cancellations for earlier requests.
+
 # LibeRator 0.4.2
 
 - Supports explicitly configured open hosted demonstrations: every browser

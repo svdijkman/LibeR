@@ -15,22 +15,28 @@ import { React } from "./host.js";
   function Workbench(props) {
     var mode=React.useState("native"),tab=React.useState("summary"),dark=React.useState(function(){return initialDarkTheme("libertadTheme");}),navOpen=React.useState(false),configOpen=React.useState(false);
     var task=window.LibeRDesign.taskState.use(React,props.inputId,props.task);
+    var scope=props.task&&props.task.scope;
     var ecosystemLog=React.useState(list(props.ecosystemLog));
-    React.useEffect(function(){ecosystemLog[1](list(props.ecosystemLog));},[props.ecosystemLog]);
+    React.useLayoutEffect(function(){ecosystemLog[1](list(props.ecosystemLog));},[props.ecosystemLog,scope,props.ecosystemId]);
     React.useEffect(function(){
       if(!window.Shiny||!window.Shiny.addCustomMessageHandler)return undefined;
+      var active=true;
       window.Shiny.addCustomMessageHandler("libertad-workbench-patch",function(patch){
         window.setTimeout(function(){
-          if(!patch||patch.inputId!==(props.inputId||"libertad_workbench"))return;
+          if(!active||!patch||patch.inputId!==(props.inputId||"libertad_workbench"))return;
+          if(patch.scope!==scope || patch.ecosystemId!==props.ecosystemId)return;
           if(Array.isArray(patch.ecosystemLog)){
             ecosystemLog[1](patch.ecosystemLog);
           }else if(Array.isArray(patch.ecosystemLogAppend)&&patch.ecosystemLogAppend.length){
-            ecosystemLog[1](function(current){return list(current).concat(patch.ecosystemLogAppend);});
+            ecosystemLog[1](function(current){
+              if(scope && patch.offset!==current.length)return current;
+              return list(current).concat(patch.ecosystemLogAppend);
+            });
           }
         },0);
       });
-      return undefined;
-    },[props.inputId]);
+      return function(){active=false;};
+    },[props.inputId,scope,props.ecosystemId]);
     props=Object.assign({},props,{task:task,ecosystemLog:ecosystemLog[0]});
     React.useEffect(function(){storeTheme(dark[0],"libertadTheme");},[dark[0]]);
     React.useEffect(function(){

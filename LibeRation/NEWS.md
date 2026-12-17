@@ -1,5 +1,7 @@
 # LibeRation development version
 
+- Discards outdated background results and browser patches when the active
+  selection changes. Cancellation now targets the original request.
 - Releases superseded stochastic tape references after successful replacement.
   Weighted ODE contexts keep the seed metadata needed for gradients without
   retaining unused source tapes. Shared users keep their own references.

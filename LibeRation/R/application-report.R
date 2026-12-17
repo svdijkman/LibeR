@@ -41,6 +41,10 @@
   handle <- function(action, event) {
     if (identical(action, "ai_context_request")) {
       requested_project <- as.character(event$project %||% "")[[1L]]
+      if (nzchar(requested_project) &&
+          !identical(requested_project, as.character(state$project %||% ""))) {
+        return(invisible(NULL))
+      }
       request_id <- as.character(event$requestId %||% "")[[1L]]
       requested_scope <- as.character(event$scope %||% "index")[[1L]]
       requested_question <- as.character(event$question %||% "")[[1L]]
@@ -79,10 +83,6 @@
         return(invisible(NULL))
       }
       context <- tryCatch({
-        if (nzchar(requested_project) &&
-            !identical(requested_project, as.character(state$project %||% ""))) {
-          .nm_stop("The requested Help context is no longer the selected project.")
-        }
         cached <- state$ai_context
         cache_valid <- isTRUE(cached$available) &&
           identical(as.character(cached$project %||% ""), requested_project) &&

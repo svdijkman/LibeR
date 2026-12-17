@@ -244,7 +244,7 @@ import { ModelDiagram } from "../components/charts.js";
                 })) : null,
               e("footer", { className: "ly-modal-actions" },
                 e(Button, { onClick: p.onClose }, "Cancel"),
-                e(Button, { className: "ly-primary", disabled: p.browser.busy, onClick: function () { emit(p.owner, "model_apply", { key: selected[0], covariates: covariates[0] }); } }, "Use this model"))) :
+                e(Button, { className: "ly-primary", disabled: p.browser.busy, onClick: function () { emit(p.owner, "model_apply", { key: selected[0], requestId: p.browser.requestId, covariates: covariates[0] }); } }, "Use this model"))) :
             e(Empty, { title: "Select a model", detail: "The structural definition, parameter source, compartments, and compatibility checks will appear here." })))));
   }
 

@@ -1,5 +1,6 @@
 # LibeRtAD development version
 
+- Ignores stale progress, completion and cancellation events in the workbench.
 - Preserves small increments in `expm1` and `log1p` in both direct and
   differentiated programs, including nonzero derivatives of `expm1` far
   into the negative tail. Re-record cached programs using either operation

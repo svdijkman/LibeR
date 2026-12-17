@@ -1,5 +1,15 @@
-# Background result acceptance keeps original project/run identity checks,
-# persistence order and deferred diagnostic/plot payload semantics.
+# A matching run ID alone does not cover unsaved models or reopening a run.
+.liber_background_current <- function(state, metadata) {
+  identical(metadata$selection_revision, state$selection_revision) &&
+    (!"project" %in% names(metadata) ||
+       identical(metadata$project %||% "", state$project %||% "")) &&
+    (!"run" %in% names(metadata) ||
+       identical(metadata$run %||% "", state$run %||% "")) &&
+    (!identical(metadata$operation, "comparison") || isTRUE(state$comparison_open))
+}
+
+# Persist submitted work under its original project/version. Only the active
+# selection can receive a result, diagnostic payload or deferred patch.
 .liber_result_acceptance <- function(state, repository, selection, ports) {
   # These are lazy presentation/event ports, not global session dependencies.
   record <- ports$record
@@ -16,23 +26,27 @@
     metadata <- job$metadata %||% list()
     operation <- metadata$operation
     result <- job$result
-    same_project <- identical(
-      as.character(metadata$project %||% ""),
-      as.character(state$project %||% "")
-    )
-    same_run <- is.null(metadata$run) || identical(
-      as.character(metadata$run %||% ""),
-      as.character(state$run %||% "")
-    )
+    current <- .liber_background_current(state, metadata)
+    if (!current && !operation %in% c("simulate", "estimate", "estimate_sequence",
+                                     "diagnostics", "uncertainty", "scm")) {
+      return(invisible(NULL))
+    }
     if (operation %in% c("simulate", "estimate", "estimate_sequence")) {
+      if (!current && is.null(metadata$project)) return(invisible(NULL))
       run_id <- persist_run(
         result, metadata$label,
         project_id = metadata$project,
         run_model = metadata$model,
         run_data = metadata$data,
-        parent_version = metadata$parent_version
+        parent_version = metadata$parent_version, select = current
       )
-      if (same_project) {
+      if (current) {
+        if (is.null(run_id)) {
+          state$run <- NULL
+          state$diagnostics <- list()
+          reset_lazy_payloads(data = FALSE)
+          if (!inherits(result, "nm_fit")) update_fit(NULL)
+        }
         state$result <- result
         if (inherits(result, "nm_fit")) {
           state$run <- run_id
@@ -42,8 +56,8 @@
     } else if (operation %in% c("diagnostics", "uncertainty")) {
       saved <- repository$save_diagnostics(metadata$project, metadata$run, result
       )
-      invalidate_ai_context()
-      if (same_project && same_run) {
+      if (identical(metadata$project, state$project)) invalidate_ai_context()
+      if (current) {
         state$diagnostics <- saved
         state$diagnostic_payload <- character()
       }
@@ -58,8 +72,8 @@
       )
       saved <- repository$save_diagnostics(metadata$project, run, list(scm = result)
       )
-      invalidate_ai_context()
-      if (same_project) {
+      if (identical(metadata$project, state$project)) invalidate_ai_context()
+      if (current) {
         state$model <- result$final_model
         state$draft_outputs <- NULL
         state$snapshot <- version
@@ -69,14 +83,11 @@
         update_fit(result$final_fit)
         state$result <- result$final_fit
       }
-    } else if (identical(operation, "report")) {
-      state$report <- result
-      state$result <- result
-    } else if (identical(operation, "report_design")) {
+    } else if (operation %in% c("report", "report_design")) {
       state$report <- result
       state$result <- result
     } else if (identical(operation, "gof")) {
-      if (same_project && same_run && inherits(state$fit, "nm_fit")) {
+      if (inherits(state$fit, "nm_fit")) {
         if (!is.null(state$run)) {
           state$diagnostics <- repository$save_diagnostics(state$project, state$run, list(gof = result)
           )
@@ -92,24 +103,18 @@
         )
       }
     } else if (identical(operation, "hmm")) {
-      if (same_project && same_run) {
-        state$hmm_payload <- view$hmm(result, available = TRUE)
-      }
+      state$hmm_payload <- view$hmm(result, available = TRUE)
     } else if (identical(operation, "kalman")) {
-      if (same_project && same_run) {
-        state$kalman_payload <- view$kalman(result, available = TRUE)
-      }
+      state$kalman_payload <- view$kalman(result, available = TRUE)
     } else if (identical(operation, "comparison")) {
-      if (same_project) {
-        for (run_id in as.character(metadata$ids %||% character())) {
-          try(repository$save_diagnostics(metadata$project, run_id,
-            list(comparison = result$comparison_object)
-          ), silent = TRUE)
-        }
-        invalidate_ai_context()
-        state$comparison_open <- TRUE
-        state$result <- result
+      for (run_id in as.character(metadata$ids %||% character())) {
+        try(repository$save_diagnostics(metadata$project, run_id,
+          list(comparison = result$comparison_object)
+        ), silent = TRUE)
       }
+      invalidate_ai_context()
+      state$comparison_open <- TRUE
+      state$result <- result
     } else if (identical(operation, "ai_context")) {
       result$request_id <- metadata$request_id
       state$ai_context <- result
@@ -117,7 +122,11 @@
       result$request_id <- metadata$request_id
       state$report_ai_context <- result
     }
-    append_log(metadata$success %||% paste(metadata$label, "completed"), "info")
+    if (current) {
+      append_log(metadata$success %||% paste(metadata$label, "completed"), "info")
+    } else {
+      append_log("Background work saved for the original selection.", "info")
+    }
     invisible(result)
   }
   apply_background_result

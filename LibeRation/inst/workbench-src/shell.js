@@ -17,7 +17,7 @@ import { projectWorkbenchPatch } from "./state/workbench-patch.js";
 
 
   function LibeRWorkbench(props) {
-    var live=useWorkbenchPatch(props.inputId);
+    var live=useWorkbenchPatch(props);
     props=projectWorkbenchPatch(props,live);
     var ribbon = React.useState("home"), theme = React.useState(function () { return initialDarkTheme("liberationDarkTheme"); });
     var supportModal = React.useState(false);

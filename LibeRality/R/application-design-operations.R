@@ -88,7 +88,7 @@
       executor$signal()
       executor$notify()
     } else if (action == "cancel_task") {
-      if (executor$cancel()) {
+      if (executor$cancel(event$id)) {
     state$status <- list(
       level = "warning", text = "Background calculation cancelled"
     )
@@ -98,21 +98,20 @@
     invisible(NULL)
   }
   accept <- function(job) {
-    if (identical(job$status, "failed")) {
-      state$status <- list(level = "error", text = job$error)
-      notify_error(job$error)
-      return(invisible(NULL))
-    }
-    if (!identical(job$status, "completed")) return(invisible(NULL))
-    operation <- job$metadata$operation
-    if (!identical(operation, "report") &&
-        !identical(job$metadata$revision, state$revision)) {
+    if (!job$status %in% c("completed", "failed")) return(invisible(NULL))
+    if (!identical(job$metadata$revision, state$revision)) {
       state$status <- list(
         level = "warning",
         text = "The design changed; the stale background result was discarded"
       )
       return(invisible(NULL))
     }
+    if (identical(job$status, "failed")) {
+      state$status <- list(level = "error", text = job$error)
+      notify_error(job$error)
+      return(invisible(NULL))
+    }
+    operation <- job$metadata$operation
     if (identical(operation, "evaluate")) {
       state$evaluation <- job$result
       state$optimisation <- NULL

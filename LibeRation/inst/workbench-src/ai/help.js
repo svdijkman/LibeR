@@ -57,6 +57,11 @@ import { React } from "../host.js";
       if(!waiting||!requestId||requestId!==waiting.requestId)return;
       pendingContext.current=null;
       if(contextRef.current!==waiting.sentContext)return;
+      if(aiContext.error){
+        messages[1](function(current){return current.slice(0,-2);});
+        prompt[1](waiting.question);busy[1](false);error[1](aiContext.message);
+        return;
+      }
       runGeneration(waiting.question,waiting.history,waiting.sentContext,aiContext);
     },[String(aiContext.request_id||"")]);
     function runGeneration(question,history,sentContext,projectEvidence){

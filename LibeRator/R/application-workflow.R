@@ -68,6 +68,7 @@
     label = paste(assessment_mode, "patient assessment"),
     metadata = list(
       operation = "assess",
+      selection_revision = state$selection_revision,
       patient_id = patient$patient_id,
       patient_revision = patient$revision,
       drug_id = state$drug_id,
@@ -105,9 +106,12 @@
     label = "Candidate regimen comparison",
     metadata = list(
       operation = "optimise",
+      selection_revision = state$selection_revision,
       patient_id = patient$patient_id,
       patient_revision = patient$revision,
       drug_id = state$drug_id,
+      model_id = state$model_id,
+      endpoint_id = state$endpoint_id,
       assessment_id = assessment$assessment_id
     )
       )
@@ -128,6 +132,7 @@
     selected <- c(selected, candidate_id)
       }
       state$selected_candidate <- selected
+      state$selection_revision <- (state$selection_revision %||% 0L) + 1L
       predictions <- state$prediction %||% list()
       if (length(predictions) && !is.null(names(predictions))) {
     state$prediction <- predictions[
@@ -144,6 +149,11 @@
       )
     } else if (action == "predict_regimen") {
       require_selection(state$regimen, state$selected_candidate)
+      patient <- repository$patient_get(state$patient_id)
+      if (!is.null(state$regimen_revision) &&
+          !identical(state$regimen_revision, patient$revision)) {
+        .lator_stop("Patient evidence changed. Compare regimens again before predicting.")
+      }
       executor$start(
         "LibeRator", ".lator_execute_operation",
     args = list(
@@ -156,8 +166,12 @@
     label = "Selected-regimen future prediction",
     metadata = list(
       operation = "predict",
+      selection_revision = state$selection_revision,
       patient_id = state$patient_id,
+      patient_revision = patient$revision,
       drug_id = state$drug_id,
+      model_id = state$model_id,
+      endpoint_id = state$endpoint_id,
       candidate_id = as.character(state$selected_candidate),
       assessment_id = state$regimen$assessment_id
     )
@@ -165,7 +179,7 @@
       executor$signal()
       executor$notify()
     } else if (action == "cancel_task") {
-      if (executor$cancel()) {
+      if (executor$cancel(event$id)) {
     state$status <- list(
       level = "warning", text = "Background calculation cancelled"
     )
@@ -175,12 +189,7 @@
     invisible(NULL)
   }
   accept <- function(job) {
-    if (identical(job$status, "failed")) {
-      state$status <- list(level = "error", text = job$error)
-      notify_error(job$error)
-      return(invisible(NULL))
-    }
-    if (!identical(job$status, "completed")) return(invisible(NULL))
+    if (!job$status %in% c("completed", "failed")) return(invisible(NULL))
     operation <- job$metadata$operation
     if (!identical(job$metadata$patient_id, state$patient_id)) {
       state$status <- list(
@@ -197,21 +206,51 @@
       )
       return(invisible(NULL))
     }
-    if (identical(operation, "assess")) {
-      patient <- repository$patient_get(state$patient_id)
-      if (!identical(
-        as.integer(patient$revision),
-        as.integer(job$metadata$patient_revision)
-      )) {
+    if (!identical(job$metadata$selection_revision, state$selection_revision) ||
+        !identical(job$metadata$model_id, state$model_id) ||
+        !identical(job$metadata$endpoint_id, state$endpoint_id)) {
+      state$status <- list(level = "warning", text = "The selection changed; the stale result was discarded")
+      return(invisible(NULL))
+    }
+    patient <- repository$patient_get(state$patient_id)
+    same_revision <- identical(as.integer(patient$revision), as.integer(job$metadata$patient_revision))
+    if (identical(operation, "assess") && !same_revision) {
+      state$status <- list(
+        level = "warning",
+        text = paste(
+          "New patient evidence was recorded while the assessment ran;",
+          "the stale posterior was discarded"
+        )
+      )
+      return(invisible(NULL))
+    }
+    if (operation %in% c("optimise", "predict")) {
+      latest <- .lator_latest_therapy_assessment(patient, state$drug_id)
+      if (!same_revision || is.null(latest) ||
+          !identical(latest$assessment_id, job$metadata$assessment_id)) {
         state$status <- list(
           level = "warning",
-          text = paste(
-            "New patient evidence was recorded while the assessment ran;",
-            "the stale posterior was discarded"
-          )
+          text = "The patient assessment changed; the stale regimen result was discarded"
         )
         return(invisible(NULL))
       }
+    }
+    if (identical(operation, "predict") &&
+        (is.null(state$regimen) ||
+         !setequal(as.character(state$selected_candidate), as.character(job$metadata$candidate_id)) ||
+         !identical(state$regimen$assessment_id, job$metadata$assessment_id))) {
+      state$status <- list(
+        level = "warning",
+        text = "The selected regimen changed; the stale prediction was discarded"
+      )
+      return(invisible(NULL))
+    }
+    if (identical(job$status, "failed")) {
+      state$status <- list(level = "error", text = job$error)
+      notify_error(job$error)
+      return(invisible(NULL))
+    }
+    if (identical(operation, "assess")) {
       assessment <- job$result
       assessment$patient_revision <- patient$revision + 1L
       patient$assessments <- c(patient$assessments, list(assessment))
@@ -233,24 +272,8 @@
         )
       )
     } else if (identical(operation, "optimise")) {
-      patient <- repository$patient_get(state$patient_id)
-      latest_assessment <- .lator_latest_therapy_assessment(
-        patient, state$drug_id
-      )
-      latest <- if (!is.null(latest_assessment)) {
-        latest_assessment$assessment_id
-      } else ""
-      if (!identical(
-        as.integer(patient$revision),
-        as.integer(job$metadata$patient_revision)
-      ) || !identical(latest, job$metadata$assessment_id)) {
-        state$status <- list(
-          level = "warning",
-          text = "The patient assessment changed; the stale regimen result was discarded"
-        )
-        return(invisible(NULL))
-      }
       state$regimen <- job$result
+      state$regimen_revision <- patient$revision
       state$selected_candidate <- NULL
       state$prediction <- NULL
       state$status <- list(
@@ -261,21 +284,6 @@
         )
       )
     } else if (identical(operation, "predict")) {
-      if (is.null(state$regimen) ||
-          !setequal(
-            as.character(state$selected_candidate),
-            as.character(job$metadata$candidate_id)
-          ) ||
-          !identical(
-            state$regimen$assessment_id,
-            job$metadata$assessment_id
-          )) {
-        state$status <- list(
-          level = "warning",
-          text = "The selected regimen changed; the stale prediction was discarded"
-        )
-        return(invisible(NULL))
-      }
       state$prediction <- job$result
       state$status <- list(
         level = "success",

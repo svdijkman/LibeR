@@ -102,40 +102,43 @@ libertad_gui <- function(benchmark_root = NULL, host = "127.0.0.1", port = NULL,
     task_signal <- shiny::reactiveVal(0L)
     state <- shiny::reactiveValues(
       native = NULL, process = NULL, ecosystem = NULL,
-      ecosystem_log = character(), ecosystem_output = NULL,
+      ecosystem_log = character(), ecosystem_output = NULL, ecosystem_id = "",
       status = list(level = "info", text = "Benchmark laboratory ready")
     )
     append_ecosystem_log <- function(lines) {
       lines <- as.character(lines)
       lines <- lines[nzchar(lines)]
       if (!length(lines)) return(invisible(FALSE))
-      state$ecosystem_log <- c(shiny::isolate(state$ecosystem_log), lines)
+      previous <- shiny::isolate(state$ecosystem_log)
+      state$ecosystem_log <- c(previous, lines)
       session$sendCustomMessage(
         "libertad-workbench-patch",
-        list(inputId = "libertad_workbench", ecosystemLogAppend = lines)
+        list(inputId = "libertad_workbench", scope = tasks$scope,
+             ecosystemId = state$ecosystem_id, offset = length(previous),
+             ecosystemLogAppend = unname(as.list(lines)))
       )
       invisible(TRUE)
     }
     reset_ecosystem_log <- function(lines = character()) {
-      lines <- as.character(lines)
-      state$ecosystem_log <- lines
-      session$sendCustomMessage(
-        "libertad-workbench-patch",
-        list(inputId = "libertad_workbench", ecosystemLog = lines)
-      )
+      # A new identity causes a full render, including the initial log.
+      state$ecosystem_id <- basename(tempfile("benchmark-"))
+      state$ecosystem_log <- as.character(lines)
       invisible(TRUE)
     }
     output$libertad_workbench <- renderLibertadWorkbench({
-      libertad_workbench(.ad_gui_payload(
+      payload <- .ad_gui_payload(
         state$native, state$ecosystem, shiny::isolate(state$ecosystem_log),
         benchmark_script, !is.null(state$process), state$status, favicon_href,
         .liber_shared_task_snapshot(tasks)
-      ))
+      )
+      payload$ecosystemId <- state$ecosystem_id
+      libertad_workbench(payload)
     })
 
     shiny::observeEvent(input$libertad_workbench_event, {
       event <- input$libertad_workbench_event
       action <- as.character(event$action %||% "")
+      if (!.liber_shared_task_event_current(tasks, event)) return()
       tryCatch({
         if (action == "run_native") {
           if (!is.null(state$process) && state$process$is_alive()) {
@@ -210,12 +213,13 @@ libertad_gui <- function(benchmark_root = NULL, host = "127.0.0.1", port = NULL,
           }
           state$status <- list(level = "working", text = paste("Running", profile, scenario, "ecosystem benchmark..."))
         } else if (action == "stop_ecosystem") {
-          if (!is.null(state$process) && state$process$is_alive()) {
+          if (identical(event$ecosystemId, state$ecosystem_id) &&
+              !is.null(state$process) && state$process$is_alive()) {
             state$process$kill()
             state$status <- list(level = "warning", text = "Benchmark cancellation requested")
           }
         } else if (action == "cancel_task") {
-          if (.liber_shared_task_cancel_all(tasks)) {
+          if (.liber_shared_task_cancel_request(tasks, event$id)) {
             state$status <- list(level = "warning", text = "Native benchmark cancelled")
             .liber_shared_task_notify(
               session, "libertad_workbench", tasks

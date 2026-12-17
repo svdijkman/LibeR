@@ -3,8 +3,15 @@
 
   function emit(props, action, detail) {
     if (!window.Shiny || !window.Shiny.setInputValue) return;
+    var event=Object.assign({ action: action, nonce: Date.now() }, detail || {});
+    if (props.task && props.task.scope) {
+      event.requestScope=props.task.scope;
+      if (["assess","optimise","predict_regimen"].indexOf(action)>=0) {
+        event.selectionRevision=props.selectionRevision;
+      }
+    }
     window.Shiny.setInputValue((props.inputId || "liberator_workbench") + "_event",
-      Object.assign({ action: action, nonce: Date.now() }, detail || {}), { priority: "event" });
+      event, { priority: "event" });
   }
 
 export { emit };

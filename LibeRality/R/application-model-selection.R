@@ -4,6 +4,7 @@
                                           notify_browser) {
   handle <- function(action, event) {
     if (action == "model_preview") {
+      state$model_candidate <- NULL
       key <- as.character(event$key %||% "")[[1L]]
       records <- model_catalogue$records
       index <- match(key, vapply(records, `[[`, character(1), "key"))
@@ -16,13 +17,15 @@
       detail <- .lity_model_detail(resolved$model, resolved$provenance)
       detail$compatibility <- compatibility
       state$model_candidate <- list(
-    key = key, model = resolved$model, provenance = resolved$provenance
+    key = key, model = resolved$model, provenance = resolved$provenance,
+    revision = state$revision, request_id = event$requestId
       )
       notify_browser(list(
     preview = detail, selectedKey = key, busy = FALSE, applied = FALSE,
     error = NULL
       ))
     } else if (action == "model_control_preview") {
+      state$model_candidate <- NULL
       path <- repository$control_path(event$path)
       key <- paste0("control:", path)
       notify_browser(list(
@@ -41,7 +44,8 @@
       detail <- .lity_model_detail(model, provenance)
       detail$compatibility <- .lity_model_compatibility(state$design, model)
       state$model_candidate <- list(
-    key = key, model = model, provenance = provenance
+    key = key, model = model, provenance = provenance,
+    revision = state$revision, request_id = event$requestId
       )
       notify_browser(list(
     preview = detail, selectedKey = key, busy = FALSE, applied = FALSE,
@@ -50,7 +54,9 @@
     } else if (action == "model_apply") {
       key <- as.character(event$key %||% "")[[1L]]
       candidate <- state$model_candidate
-      if (is.null(candidate) || !identical(candidate$key, key)) {
+      if (is.null(candidate) || !identical(candidate$key, key) ||
+          !identical(candidate$revision, state$revision) ||
+          !identical(candidate$request_id, event$requestId)) {
     .lity_stop("Preview the selected model before applying it.")
       }
       covariates <- event$covariates %||% list()

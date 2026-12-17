@@ -760,6 +760,9 @@
     )
       }
     }
+    if (!identical(action, "load_model_library")) {
+      state$selection_revision <- (state$selection_revision %||% 0L) + 1L
+    }
     invisible(NULL)
   }
   list(handle = handle, hydrate = hydrate, endpoints = available_endpoints,

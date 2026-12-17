@@ -301,7 +301,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       ),
       diagram_candidate = NULL,
       jobs = initial_jobs, job_log = character(), project = project_input,
-      snapshot = initial_snapshot, run = initial_run,
+      snapshot = initial_snapshot, run = initial_run, selection_revision = 0L,
       queue_id = selected_queue, remote_queues = saved_remote_queues,
       remote_meta = saved_remote_meta, remote_config = saved_remote_config,
       remote_test = list(status = "idle", message = "", nonce = 0),
@@ -502,10 +502,16 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       state$log_history <- utils::tail(c(state$log_history, line), 500L)
       invisible(NULL)
     }
+    # A full render already contains all preceding patches. Keep this counter
+    # non-reactive so a patch alone never forces another full render.
+    patch_revision <- 0L
     send_workbench_patch <- function(...) {
+      patch_revision <<- patch_revision + 1L
       session$sendCustomMessage(
         "liber-workbench-patch",
-        c(list(inputId = "liber_workbench"), list(...))
+        c(list(inputId = "liber_workbench", scope = tasks$scope,
+               selectionRevision = state$selection_revision,
+               patchRevision = patch_revision, queueId = state$queue_id), list(...))
       )
       invisible(NULL)
     }
@@ -553,13 +559,43 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         function(id) cancel_ollama_request(id, "LibeRation session ended.")
       ))
     })
+    context_failure <- function(metadata, message) {
+      if (!metadata$operation %in% c("ai_context", "report_ai_context")) return()
+      context <- list(
+        available = FALSE, project = metadata$project %||% "", project_name = "",
+        request_id = metadata$request_id %||% "", message = message, error = TRUE,
+        runs = list()
+      )
+      if (identical(metadata$operation, "ai_context")) {
+        context$scope <- metadata$scope %||% "index"
+        state$ai_context <- context
+      } else {
+        context$run_ids <- metadata$run_ids %||% character()
+        state$report_ai_context <- context
+      }
+    }
     start_background <- function(operation, arguments, label, metadata = list()) {
-      id <- .liber_shared_task_start(
+      metadata <- c(list(operation = operation,
+                         selection_revision = state$selection_revision), metadata)
+      # Lazy view requests do not pass through record(). Reuse a duplicate
+      # click and handle a busy or unavailable worker without ending Shiny.
+      lazy <- operation %in% c("gof", "hmm", "kalman", "ai_context", "report_ai_context")
+      if (lazy && .liber_shared_task_active(tasks)) {
+        active <- tasks$jobs[[1L]]
+        if (identical(metadata, active$metadata)) return(invisible(active$id))
+      }
+      id <- tryCatch(.liber_shared_task_start(
         tasks, "LibeRation", ".liber_execute_operation",
         args = list(operation = operation, arguments = arguments),
-        label = label,
-        metadata = c(list(operation = operation), metadata)
-      )
+        label = label, metadata = metadata
+      ), error = identity)
+      if (inherits(id, "error")) {
+        if (!lazy) stop(id)
+        message <- conditionMessage(id)
+        context_failure(metadata, message)
+        append_log(message, "warning")
+        return(invisible(NULL))
+      }
       task_signal(task_signal() + 1L)
       .liber_shared_task_notify(session, "liber_workbench", tasks)
       invisible(id)
@@ -576,6 +612,8 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
 
 
     reset_lazy_payloads <- function(data = TRUE, diagnostics = TRUE) {
+      state$selection_revision <- state$selection_revision + 1L
+      state$comparison_open <- FALSE
       if (isTRUE(data)) state$data_payload <- FALSE
       state$gof_payload <- FALSE
       state$hmm_payload <- NULL
@@ -757,6 +795,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         state$remote_meta[[state$queue_id]]
       }
       server_info <- list(
+        selectionRevision = state$selection_revision, patchRevision = patch_revision,
         mode = if (identical(state$queue_id, "local")) {
           if (is.null(queue)) "local" else "local queue"
         } else "remote queue",
@@ -837,9 +876,17 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
     shiny::observeEvent(input$liber_workbench_event, {
       event <- input$liber_workbench_event
       action <- as.character(event$action %||% "")
+      if (!.liber_shared_task_event_current(tasks, event, state$selection_revision)) {
+        return(invisible(NULL))
+      }
 
       if (identical(action, "cancel_task")) {
-        if (.liber_shared_task_cancel_all(tasks)) {
+        active <- if (length(tasks$jobs)) tasks$jobs[[1L]]
+        if (.liber_shared_task_cancel_request(tasks, event$id)) {
+          if (.liber_background_current(state, active$metadata)) {
+            context_failure(active$metadata, "Background calculation cancelled")
+          }
+          state$comparison_open <- FALSE
           append_log("Background calculation cancelled", "warning")
           .liber_shared_task_notify(session, "liber_workbench", tasks)
         }
@@ -1703,6 +1750,9 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
         }, update_result = FALSE))
       }
       if (identical(action, "job_cancel")) {
+        if (!is.null(event$queueId) && !identical(event$queueId, state$queue_id)) {
+          return(invisible(NULL))
+        }
         return(record("Job cancellation requested", {
           q <- active_queue()
           if (is.null(q)) .nm_stop("No queued execution target is selected.")
@@ -1737,7 +1787,13 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
             opened <- load_run(context$project, context$run_id)
             return(opened$result)
           }
-          q$result(id)
+          result <- q$result(id)
+          if (inherits(result, "nm_fit")) {
+            state$run <- NULL
+            state$diagnostics <- list()
+            reset_lazy_payloads(data = FALSE)
+          }
+          result
         }))
       }
       if (identical(action, "job_select")) {
@@ -1779,29 +1835,10 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       if (!length(completed)) return()
       for (job in completed) {
         if (identical(job$status, "failed")) {
+          if (!.liber_background_current(state, job$metadata)) next
           if (identical(job$metadata$operation, "comparison")) {
             state$comparison_open <- FALSE
-          } else if (identical(job$metadata$operation, "ai_context")) {
-            state$ai_context <- list(
-              available = FALSE,
-              project = job$metadata$project %||% "",
-              project_name = "",
-              request_id = job$metadata$request_id %||% "",
-              scope = job$metadata$scope %||% "index",
-              message = job$error, runs = list()
-            )
-          } else if (identical(
-            job$metadata$operation, "report_ai_context"
-          )) {
-            state$report_ai_context <- list(
-              available = FALSE,
-              project = job$metadata$project %||% "",
-              project_name = "",
-              request_id = job$metadata$request_id %||% "",
-              run_ids = job$metadata$run_ids %||% character(),
-              message = job$error, runs = list()
-            )
-          }
+          } else context_failure(job$metadata, job$error)
           append_log(job$error, "error")
           shiny::showNotification(job$error, type = "error", duration = 9)
         } else if (identical(job$status, "completed")) {

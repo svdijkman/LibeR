@@ -56,19 +56,30 @@
       var state = React.useState(initial || {
         running: false, id: "", label: "", cancellable: false
       });
+      var scope = initial && initial.scope;
+      function latest(current) {
+        if (!initial) return current;
+        if (current.scope !== scope || initial.revision > current.revision) return initial;
+        return current;
+      }
       React.useEffect(function () {
         api.taskState.register();
         function update(event) {
           var detail = event.detail || {};
           if (detail.inputId && detail.inputId !== inputId) return;
-          state[1](detail);
+          if (detail.scope !== scope) return;
+          state[1](function (current) {
+            var active = latest(current);
+            if (scope && !(detail.revision > active.revision)) return active;
+            return detail;
+          });
         }
         global.addEventListener(api.taskState.eventName, update);
         return function () {
           global.removeEventListener(api.taskState.eventName, update);
         };
-      }, [inputId]);
-      return state[0];
+      }, [inputId, scope, initial && initial.revision]);
+      return latest(state[0]);
     }
   };
   if (global.document) {

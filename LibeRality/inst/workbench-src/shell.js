@@ -19,6 +19,11 @@ import { React } from "./host.js";
     var selectedArm = React.useState(list(props.arms)[0] ? props.arms[0].id : null);
     var modelBrowser = React.useState(props.modelBrowser || { catalogue: { records: [], messages: {} }, preview: null, selectedKey: "", busy: false });
     var task = window.LibeRDesign.taskState.use(React, props.inputId, props.task);
+    var scope=props.task&&props.task.scope,revision=props.workflow&&props.workflow.revision;
+    var browser=modelBrowser[0];
+    if (scope && (browser.scope!==scope || browser.selectionRevision!==revision)) {
+      browser=props.modelBrowser||{};
+    }
     var previousEvaluation = React.useRef(props.evaluation && props.evaluation.id);
     var previousOptimisation = React.useRef(props.optimisation && props.optimisation.elapsed);
     var previousSimulation = React.useRef(props.simulation && props.simulation.elapsed);
@@ -64,14 +69,15 @@ import { React } from "./host.js";
     React.useEffect(function () {
       function update(event) {
         var detail = event.detail || {};
+        if (scope && (detail.scope!==scope || detail.selectionRevision!==revision)) return;
         modelBrowser[1](function (current) {
+          if (scope && !detail.pending && detail.requestId!==current.requestId) return current;
           return Object.assign({}, current, detail, { catalogue: detail.catalogue || current.catalogue });
         });
-        if (detail.applied) close();
       }
       window.addEventListener("liberality:model-browser", update);
       return function () { window.removeEventListener("liberality:model-browser", update); };
-    }, []);
+    }, [scope,revision]);
     var design = props.design || {}, evaluation = props.evaluation || {}, info = evaluation.information || {};
     var optimisation = props.optimisation || {}, simulation = props.simulation;
     var arm = list(props.arms).filter(function (x) { return x.id === selectedArm[0]; })[0] || list(props.arms)[0];
@@ -113,7 +119,7 @@ import { React } from "./host.js";
         e("div", { className: "ly-page-actions" }, evaluateButton()));
       if (tab[0] === "model") return e("div", { className: "ly-stack" },
         e(Panel, { title: "Structural and statistical model", subtitle: "The model is copied into this design with immutable provenance" },
-          e(ModelSummary, { model: props.model, owner: props, browser: modelBrowser[0], editable: true })),
+          e(ModelSummary, { key: scope ? scope+"-"+revision : undefined, model: props.model, owner: props, browser: browser, editable: true })),
         e("div", { className: "ly-two" },
           e(Panel, { title: "Model provenance", subtitle: val(props.model.source, "") },
             e("div", { className: "ly-inspect-list" },

@@ -51,9 +51,29 @@
   // LibeRation/inst/workbench-src/transport/shiny.js
   function emit(props, action, detail) {
     if (!window.Shiny || !window.Shiny.setInputValue) return false;
+    var event = Object.assign({ action, nonce: Date.now() }, detail || {});
+    if (props.task && props.task.scope) {
+      event.requestScope = props.task.scope;
+      if (props.server && [
+        "load_payload",
+        "simulate",
+        "estimate",
+        "run_diagnostic",
+        "run_uncertainty",
+        "run_scm",
+        "report",
+        "report_design_render",
+        "project_compare",
+        "ai_context_request",
+        "report_ai_context_request"
+      ].indexOf(action) >= 0) {
+        event.selectionRevision = props.server.selectionRevision;
+      }
+      if (props.server && action === "job_cancel") event.queueId = props.server.queue_id;
+    }
     window.Shiny.setInputValue(
       (props.inputId || "liber_workbench") + "_event",
-      Object.assign({ action, nonce: Date.now() }, detail || {}),
+      event,
       { priority: "event" }
     );
     return true;
@@ -3106,6 +3126,15 @@
       if (!waiting || !requestId || requestId !== waiting.requestId) return;
       pendingContext.current = null;
       if (contextRef.current !== waiting.sentContext) return;
+      if (aiContext.error) {
+        messages[1](function(current) {
+          return current.slice(0, -2);
+        });
+        prompt[1](waiting.question);
+        busy[1](false);
+        error[1](aiContext.message);
+        return;
+      }
       runGeneration(waiting.question, waiting.history, waiting.sentContext, aiContext);
     }, [String(aiContext.request_id || "")]);
     function runGeneration(question, history, sentContext, projectEvidence) {
@@ -4985,8 +5014,23 @@
   __name(LogBanner, "LogBanner");
 
   // LibeRation/inst/workbench-src/state/workbench-patch.js
-  function reduceWorkbenchPatch(current, message) {
+  function currentPatch(patch, props) {
+    var scope = props.task && props.task.scope, server = props.server || {};
+    if (!scope) return !patch.scope;
+    return patch.scope === scope && patch.selectionRevision === server.selectionRevision && patch.queueId === server.queue_id && patch.patchRevision > server.patchRevision;
+  }
+  __name(currentPatch, "currentPatch");
+  function reduceWorkbenchPatch(current, message, props = {}) {
+    if (!currentPatch(message, props)) return current;
+    if (!currentPatch(current, props)) current = {};
+    if (message.scope && message.patchRevision <= current.patchRevision) return current;
     var next = Object.assign({}, current);
+    if (message.scope) {
+      next.scope = message.scope;
+      next.selectionRevision = message.selectionRevision;
+      next.patchRevision = message.patchRevision;
+      next.queueId = message.queueId;
+    }
     if (Object.prototype.hasOwnProperty.call(message, "jobs")) next.jobs = message.jobs;
     if (Object.prototype.hasOwnProperty.call(message, "job_log")) next.job_log = message.job_log;
     if (message.server) next.server = Object.assign({}, next.server || {}, message.server);
@@ -5004,6 +5048,7 @@
   }
   __name(reduceWorkbenchPatch, "reduceWorkbenchPatch");
   function projectWorkbenchPatch(incomingProps, live) {
+    if (!currentPatch(live, incomingProps)) return incomingProps;
     var incomingRun = String(incomingProps.workspace && incomingProps.workspace.current_run || ""), liveDiagnostics = String(live.run || "") === incomingRun ? live.diagnostics : null, liveFit = String(live.fit_run || "") === incomingRun ? live.fit : null;
     var props = Object.assign({}, incomingProps);
     if (Object.prototype.hasOwnProperty.call(live, "jobs")) props.jobs = live.jobs;
@@ -5019,14 +5064,15 @@
   __name(projectWorkbenchPatch, "projectWorkbenchPatch");
 
   // LibeRation/inst/workbench-src/transport/workbench-patch.js
-  function useWorkbenchPatch(inputId) {
+  function useWorkbenchPatch(props) {
+    var inputId = props.inputId, server = props.server || {}, scope = props.task && props.task.scope;
     var patchState = React.useState({});
     React.useEffect(function() {
       function applyPatch(event) {
         var message = event && event.detail || {};
         if (message.inputId && message.inputId !== inputId) return;
         patchState[1](function(current) {
-          return reduceWorkbenchPatch(current, message);
+          return reduceWorkbenchPatch(current, message, props);
         });
       }
       __name(applyPatch, "applyPatch");
@@ -5041,14 +5087,14 @@
       return function() {
         window.removeEventListener("liber-workbench-patch", applyPatch);
       };
-    }, [inputId]);
+    }, [inputId, scope, server.selectionRevision, server.patchRevision, server.queue_id]);
     return patchState[0];
   }
   __name(useWorkbenchPatch, "useWorkbenchPatch");
 
   // LibeRation/inst/workbench-src/shell.js
   function LibeRWorkbench(props) {
-    var live = useWorkbenchPatch(props.inputId);
+    var live = useWorkbenchPatch(props);
     props = projectWorkbenchPatch(props, live);
     var ribbon = React.useState("home"), theme = React.useState(function() {
       return initialDarkTheme("liberationDarkTheme");

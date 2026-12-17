@@ -3,9 +3,19 @@
 
   function emit(props, action, detail) {
     if (!window.Shiny || !window.Shiny.setInputValue) return false;
+    var event=Object.assign({ action: action, nonce: Date.now() }, detail || {});
+    if (props.task && props.task.scope) {
+      event.requestScope=props.task.scope;
+      if (props.server && ["load_payload","simulate","estimate","run_diagnostic",
+          "run_uncertainty","run_scm","report","report_design_render","project_compare",
+          "ai_context_request","report_ai_context_request"].indexOf(action)>=0) {
+        event.selectionRevision=props.server.selectionRevision;
+      }
+      if (props.server && action==="job_cancel") event.queueId=props.server.queue_id;
+    }
     window.Shiny.setInputValue(
       (props.inputId || "liber_workbench") + "_event",
-      Object.assign({ action: action, nonce: Date.now() }, detail || {}),
+      event,
       { priority: "event" }
     );
     return true;

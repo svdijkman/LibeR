@@ -95,9 +95,11 @@ pretend to complete every area in the ecosystem.
 Progress and exact evidence are recorded in `IMPLEMENTATION-STATUS.md`.
 The implemented file/ownership map is in `MIGRATED-BOUNDARIES.md`.
 The complete source-to-service migration map across all six packages is in
-`REMAINING-MIGRATION-MAP.md`; delivered source/application boundaries and residual
-R-coupled native contexts are summarized in `CONTINUATION-REPORT.md`. Independent
-review follow-ups are tracked in `REVIEW-FOLLOWUP-2026-12-11.md`.
+`REMAINING-MIGRATION-MAP.md`. The original application and native boundaries
+are summarized in `CONTINUATION-REPORT.md`. Independent review follow-ups
+are tracked in `REVIEW-FOLLOWUP-2026-12-11.md`. See
+[the improvement register](IMPROVEMENT-BACKLOG.md) for the current
+stochastic execution boundary and other subsequent changes.
 
 ## Reproducible checks
 

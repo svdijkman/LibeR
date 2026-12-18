@@ -5,7 +5,10 @@ Line counts compare the captured architectural baseline with reviewed commit
 bundles, generated exports, vendor headers and tests are excluded from the tables.
 The unchanged numerical bodies are validated separately.
 
-## Native-boundary qualification (independent-review R03)
+## Native-boundary qualification at the time of review (R03)
+
+For the subsequent standalone compilation and execution checks, see
+[I18](IMPROVEMENT-BACKLOG.md#stochastic-execution).
 
 The growth from 19 to 42 textual fragments improves responsibility-based source
 navigation but does not eliminate include-order dependency. That dependency is

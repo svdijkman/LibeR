@@ -1,5 +1,10 @@
 # Ecosystem architecture migration — completion report
 
+This report describes the December review baseline. Subsequent
+[stochastic execution changes](IMPROVEMENT-BACKLOG.md#stochastic-execution)
+move the four kernels into a native context with a standalone test.
+Production tape recording and random draws still use the R adapter.
+
 ## Scope and preservation contract
 
 This continuation delivers source and application-boundary migrations across the

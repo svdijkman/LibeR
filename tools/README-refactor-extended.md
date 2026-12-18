@@ -289,6 +289,29 @@ allocator counters cover the loaded library, so they can include other
 contexts. A zero count of borrowed references in one context does not
 imply that other users have released a shared tape.
 
+### Native memory and reproducibility
+
+Run these optional diagnostics from the source root with two isolated
+builds. Each library must contain both LibeRtAD and LibeRation.
+
+```powershell
+Rscript --vanilla tools/diagnostics/stochastic-execution.R "<baseline-library>" "<candidate-library>"
+Rscript --vanilla tools/diagnostics/native-packing.R "<candidate-library>" "<fresh-output-directory>"
+Rscript --vanilla tools/diagnostics/subject-inputs.R "<candidate-library>"
+```
+
+The first command compares the serialized results, final random-number state
+and counters for three proposal kernels on four execution paths. Any difference
+stops the check. Repeat the last two commands for the baseline with a separate
+output directory. Compare the result hashes in `profile.csv` and the printed
+subject table before interpreting memory or timing differences.
+
+Packing measurements use a fresh process per operation. The sampler can miss
+brief peaks. On Windows a new process high-water mark during the call also
+counts towards the peak. The subject diagnostic requires R memory profiling.
+It reports large R allocations and retained vector storage separately from
+native process memory. Neither diagnostic establishes a general speedup.
+
 ## Release entry point
 
 `tools/ci-check.R` invokes both fast verifier self-tests and the synthetic

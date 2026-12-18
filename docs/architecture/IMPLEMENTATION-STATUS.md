@@ -1,5 +1,11 @@
 # Architectural migration status
 
+## Deferred work on the beta.22 branch
+
+The [improvement register](IMPROVEMENT-BACKLOG.md) records the five phases,
+including the standalone stochastic context and its remaining R callbacks.
+The December review below describes the earlier implementation.
+
 ## Reviewed continuation — 11 December 2026, commit `2790413`
 
 The six-package source/application migration is delivered, but four extracted

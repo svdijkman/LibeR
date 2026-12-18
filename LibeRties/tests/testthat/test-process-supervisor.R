@@ -32,3 +32,63 @@ test_that("process supervisors cancel live process trees", {
   expect_true(supervisor$cancel(timeout = 5000L))
   expect_false(supervisor$is_alive())
 })
+
+test_that("cancellation uses the owned handle when the tree misses the child", {
+  for (outcome in c("empty", "error", "partial", "stopped", "unsupported")) {
+    alive <- TRUE
+    calls <- character()
+    process <- list(
+      is_alive = function() alive,
+      poll_io = function(...) NULL,
+      get_exit_status = function() NULL,
+      kill = function() {
+        calls <<- c(calls, "kill")
+        alive <<- FALSE
+      },
+      wait = function(timeout) calls <<- c(calls, paste("wait", timeout))
+    )
+    if (outcome != "unsupported") {
+      process$kill_tree <- function() {
+        calls <<- c(calls, "tree")
+        if (outcome == "error") stop("Tree lookup failed")
+        if (outcome == "stopped") alive <<- FALSE
+        if (outcome == "empty") integer() else 42L
+      }
+    }
+    supervisor <- ls_supervise_process(process)
+    expect_true(supervisor$cancel(timeout = 125L), info = outcome)
+    expect_false(supervisor$is_alive(), info = outcome)
+    expect_identical(calls, c(
+      if (outcome != "unsupported") "tree",
+      if (outcome != "stopped") "kill",
+      "wait 125"
+    ), info = outcome)
+    before <- calls
+    expect_false(supervisor$cancel(), info = outcome)
+    expect_identical(calls, before, info = outcome)
+  }
+})
+
+test_that("cancellation needs confirmation that the child stopped", {
+  for (outcome in c("still running", "unknown")) {
+    waited <- FALSE
+    attempts <- 0L
+    supervisor <- ls_supervise_process(list(
+      is_alive = function() {
+        if (waited && outcome == "unknown") stop("Unable to query status")
+        TRUE
+      },
+      poll_io = function(...) NULL,
+      get_exit_status = function() NULL,
+      kill_tree = function() integer(),
+      kill = function() {
+        attempts <<- attempts + 1L
+        stop("Unable to stop process")
+      },
+      wait = function(timeout) waited <<- TRUE
+    ))
+    expect_false(supervisor$cancel(), info = outcome)
+    expect_identical(attempts, 1L)
+    expect_true(waited)
+  }
+})

@@ -45,6 +45,14 @@ ls_process_supervisor <- function(
 
 LibeRProcessSupervisor <- R6::R6Class(
   "LibeRProcessSupervisor",
+  private = list(
+    live_status = function() {
+      tryCatch(self$process$is_alive(), error = function(error) NA)
+    },
+    tree_method = function() {
+      tryCatch(self$process$kill_tree, error = function(error) NULL)
+    }
+  ),
   public = list(
     process = NULL,
     label = "",
@@ -55,7 +63,7 @@ LibeRProcessSupervisor <- R6::R6Class(
       self$created <- .ls_now()
     },
     is_alive = function() {
-      isTRUE(tryCatch(self$process$is_alive(), error = function(error) FALSE))
+      isTRUE(private$live_status())
     },
     poll = function(timeout = 0L) {
       self$process$poll_io(as.integer(timeout))
@@ -92,7 +100,7 @@ LibeRProcessSupervisor <- R6::R6Class(
       tryCatch(self$process$get_exit_status(), error = function(error) NA_integer_)
     },
     kill_tree = function() {
-      method <- tryCatch(self$process$kill_tree, error = function(error) NULL)
+      method <- private$tree_method()
       if (is.function(method)) return(method())
       self$process$kill()
     },
@@ -101,9 +109,14 @@ LibeRProcessSupervisor <- R6::R6Class(
     },
     cancel = function(timeout = 2000L) {
       if (!self$is_alive()) return(FALSE)
-      try(self$kill_tree(), silent = TRUE)
+      # Tree discovery can miss a newly spawned child, even if it reports
+      # other processes. Fall back to the handle we already own.
+      tree <- private$tree_method()
+      if (is.function(tree)) try(tree(), silent = TRUE)
+      if (!is.function(tree) || self$is_alive()) try(self$kill(), silent = TRUE)
       try(self$wait(timeout = timeout), silent = TRUE)
-      !self$is_alive()
+      # An unavailable status is not confirmation that the child exited.
+      isFALSE(private$live_status())
     },
     snapshot = function() {
       status <- if (self$is_alive()) {

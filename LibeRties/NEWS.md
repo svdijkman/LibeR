@@ -1,5 +1,8 @@
 # LibeRties 0.8.4
 
+- Process supervisor cancellation now stops the child through its own
+  handle if a process tree lookup misses it. Cancellation reports success
+  only after the supervisor confirms that the child has exited.
 - Slurm and Grid Engine submissions now record the attempt before contacting
   the scheduler and save its acknowledgement before publishing metadata.
   Polling restores interrupted publications. An unconfirmed submission holds

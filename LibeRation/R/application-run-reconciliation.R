@@ -72,6 +72,9 @@
   if (!is.function(wall_time) || !is.function(notify) || !is.function(on_import)) {
     .nm_stop("Run reconciliation clock and event adapters must be functions.")
   }
+  has_saved_run <- function(context) {
+    !is.null(context[["run_id"]]) && !identical(context[["run_id"]], "")
+  }
   materialize_job_result <- function(context, q, id) {
     id <- .liber_run_identity(id)
     if (is.null(id) || !is.list(context) || anyDuplicated(names(context)) ||
@@ -85,8 +88,27 @@
               records$queue_id == context$queue_id &
               records$queue_job_id == context$job_id)
     } else integer()
-    if (length(existing)) {
-      context$run_id <- as.character(records$id[[existing[[1L]]]])
+    if (length(existing) || has_saved_run(context)) {
+      # A crash can leave the project committed but the journal unacknowledged.
+      # Check both the index and the hydrated snapshot before claiming that run.
+      if (length(existing) != 1L ||
+          !identical(records$parent_id[[existing]], context$version)) {
+        .nm_stop("Saved run does not uniquely match the queued job and model version.")
+      }
+      run_id <- .liber_run_identity(records$id[[existing]])
+      if (is.null(run_id) || (has_saved_run(context) &&
+          !identical(.liber_run_identity(context[["run_id"]]), run_id))) {
+        .nm_stop("Saved run identity conflicts with the queued job.")
+      }
+      run <- run_repository$load_version(context$project, run_id)
+      if (!identical(run$entry_type, "run") || !identical(run$id, run_id) ||
+          !identical(run$project, context$project) ||
+          !identical(run$parent_id, context$version) || is.null(run$result) ||
+          !identical(run$provenance$queue_id, .liber_run_identity(context$queue_id)) ||
+          !identical(run$provenance$queue_job_id, id)) {
+        .nm_stop("Saved run payload conflicts with the queued job or model version.")
+      }
+      context$run_id <- run_id
       context$materialize_error <- NULL
       context$materialize_attempted_at <- NULL
       return(context)
@@ -128,7 +150,16 @@
       if (is.null(match)) next
       id <- match$id
       context <- match$context
-      if (match$migrate) changed <- TRUE
+      if (match$migrate) {
+        if (has_saved_run(context)) {
+          context <- tryCatch(materialize_job_result(context, q, id), error = identity)
+          if (inherits(context, "error")) {
+            notify(conditionMessage(context), "error")
+            next
+          }
+        }
+        changed <- TRUE
+      }
       status <- as.character(jobs$status[[row]])
       if (!identical(as.character(context$status %||% ""), status)) {
         context$status <- status

@@ -1,7 +1,7 @@
 reconciliation_service_fixture <- function() {
   state <- new.env(parent = emptyenv())
   state$events <- character()
-  state$records <- data.frame(id = character(), entry_type = character(),
+  state$records <- data.frame(id = character(), entry_type = character(), parent_id = character(),
                               queue_id = character(), queue_job_id = character())
   state$contexts <- list("remote::job-1" = list(
     queue_id = "remote", job_id = "job-1", status = "running",
@@ -9,6 +9,9 @@ reconciliation_service_fixture <- function() {
   ))
   state$source <- list(model = "source-model", data = "source-data")
   state$result <- data.frame(IPRED = c(1, 2))
+  state$saved <- list(id = "saved-run", entry_type = "run", parent_id = "version",
+                      project = "project", result = state$result,
+                      provenance = list(queue_id = "remote", queue_job_id = "job-1"))
   state$result_error <- NULL
   state$saves <- list()
   state$persisted <- NULL
@@ -18,7 +21,14 @@ reconciliation_service_fixture <- function() {
   record <- function(event) state$events <- c(state$events, event)
   repository <- list(
     list = function(project) { record("list"); state$records },
-    load_version = function(project, version) { record("load-version"); state$source },
+    load_version = function(project, version) {
+      if (identical(version, "version")) {
+        record("load-version")
+        return(state$source)
+      }
+      record("load-saved")
+      state$saved
+    },
     save_run = function(project, version, result, label, model, data, queue_id, queue_job_id) {
       record("save-run")
       state$saves <- c(state$saves, list(list(
@@ -26,7 +36,8 @@ reconciliation_service_fixture <- function() {
         model = model, data = data, queue_id = queue_id, queue_job_id = queue_job_id
       )))
       state$records <- rbind(state$records, data.frame(
-        id = "run-1", entry_type = "run", queue_id = queue_id, queue_job_id = queue_job_id
+        id = "run-1", entry_type = "run", parent_id = version,
+        queue_id = queue_id, queue_job_id = queue_job_id
       ))
       "run-1"
     }
@@ -92,17 +103,53 @@ test_that("completed-run reconciliation preserves import and persistence orderin
 test_that("an already imported run is reused without downloading or notifying import", {
   fixture <- reconciliation_service_fixture()
   state <- fixture$state
-  state$records <- data.frame(id = "saved-run", entry_type = "run", queue_id = "remote", queue_job_id = "job-1")
+  state$records <- data.frame(id = "saved-run", entry_type = "run", parent_id = "version",
+                              queue_id = "remote", queue_job_id = "job-1")
   context <- state$contexts[[1L]]
   context$materialize_error <- "old failure"
   context$materialize_attempted_at <- "2026-12-11T10:00:00Z"
   imported <- fixture$service$materialize(context, fixture$queue, "job-1")
-  expect_identical(state$events, "list")
+  expect_identical(state$events, c("list", "load-saved"))
   expect_identical(imported$run_id, "saved-run")
   expect_null(imported$materialize_error)
   expect_null(imported$materialize_attempted_at)
   expect_length(state$saves, 0L)
   expect_length(state$imported, 0L)
+})
+
+test_that("saved-run recovery rejects contradictory metadata before acknowledging a job", {
+  fixture <- reconciliation_service_fixture()
+  state <- fixture$state
+  context <- state$contexts[[1L]]
+  recover <- function(value = context) fixture$service$materialize(value, fixture$queue, "job-1")
+  claimed <- c(context, list(run_id = "saved-run"))
+  expect_error(recover(claimed), "uniquely")
+  record <- data.frame(id = "saved-run", entry_type = "run", parent_id = "version",
+                       queue_id = "remote", queue_job_id = "job-1")
+  state$records <- rbind(record, record)
+  expect_error(recover(), "uniquely")
+  state$records <- transform(record, parent_id = "other")
+  expect_error(recover(), "model version")
+  state$records <- record
+  expect_error(recover(c(context, list(run_id = "other"))), "identity")
+  saved <- state$saved
+  for (change in list(list(id = "other"), list(project = "other"),
+                      list(parent_id = "other"), list(entry_type = "version"),
+                      list(result = NULL), list(provenance = list(queue_id = "other")),
+                      list(provenance = list(queue_job_id = "other")))) {
+    state$saved <- utils::modifyList(saved, change)
+    expect_error(recover(), "payload")
+  }
+  state$contexts <- list("job-1" = claimed)
+  jobs <- data.frame(id = "job-1", status = "completed")
+  expect_false(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+  expect_named(state$contexts, "job-1")
+  expect_null(state$persisted)
+  state$saved <- saved
+  expect_true(fixture$service$reconcile(jobs, fixture$queue, "remote"))
+  expect_named(state$persisted, "remote::job-1")
+  expect_false("retrieve-result" %in% state$events)
+  expect_length(state$saves, 0L)
 })
 
 test_that("run import retains context then fit then parent-source precedence", {
@@ -252,6 +299,7 @@ test_that("manual results migrate only the matching v9 association, including sa
   )
   legacy <- list(
     saved = c(context("saved"), list(run_id = run)),
+    wrong = c(context("wrong"), list(run_id = run)),
     new = context("new"), foreign = context("foreign", "other"),
     shared = context("shared", "other"), "local::shared" = context("shared"),
     conflict = context("conflict"), "local::conflict" = c(context("conflict"), list(run_id = run)),
@@ -283,7 +331,7 @@ test_that("manual results migrate only the matching v9 association, including sa
     expect_identical(state$job_context[["foreign"]], legacy$foreign)
     expect_null(state$job_context[["local::foreign"]])
     before <- state$job_context
-    for (id in list("conflict", "bad", "", NA_character_, c("new", "saved"), "local::new")) {
+    for (id in list("wrong", "conflict", "bad", "", NA_character_, c("new", "saved"), "local::new")) {
       open(id)
       expect_s3_class(state$result, "error")
       expect_identical(state$job_context, before)
@@ -296,6 +344,8 @@ test_that("manual results migrate only the matching v9 association, including sa
   jobs <- .liber_job_journal_read(workspace)
   expect_identical(jobs[["local::saved"]]$run_id, run)
   expect_null(jobs[["new"]])
+  expect_identical(jobs[["wrong"]], legacy$wrong)
+  expect_null(jobs[["local::wrong"]])
   expect_identical(jobs[["shared"]], legacy$shared)
   records <- nm_project_list(workspace, project)
   expect_setequal(records$queue_job_id[records$entry_type == "run"], c("saved", "new", "shared"))

@@ -4,7 +4,7 @@
   file.path(.nm_workspace_path(workspace), ".liberation", "pending-jobs.rds")
 }
 
-.liber_job_records <- function(contexts, legacy = FALSE) {
+.liber_job_records <- function(contexts) {
   fields <- c(
     "queue_id", "job_id", "project", "version", "label", "type", "method",
     "status", "run_id", "submission_key", "submission_created",
@@ -15,7 +15,9 @@
   valid <- function(item) {
     if (!is.list(item) || anyDuplicated(names(item)) ||
         !scalar(item[["queue_id"]])) return(FALSE)
-    if (identical(item[["status"]], "submitting")) {
+    status <- item[["status"]]
+    if (!is.null(status) && (!is.character(status) || !scalar(status))) return(FALSE)
+    if (identical(status, "submitting")) {
       key <- item[["submission_key"]]
       return(identical(item[["job_id"]] %||% "", "") && scalar(key) &&
                grepl("^liberation-[a-f0-9]{64}$", key))
@@ -29,10 +31,11 @@
     .nm_stop("Pending jobs need unique context keys.")
   }
   ok <- vapply(contexts, valid, logical(1))
-  if (!legacy && !all(ok)) .nm_stop("Invalid pending job identity.")
-  # Exclude invalid identities when migrating historical client preferences.
+  # Dropping a malformed canonical record could make a conflicting bare ID
+  # look unambiguous. Preserve the original collection for repair instead.
+  if (!all(ok)) .nm_stop("Invalid pending job identity. Check the saved job records.")
   # Only durable fields are carried over. In particular, exclude model and data.
-  lapply(contexts[ok], function(item) item[intersect(names(item), fields)])
+  lapply(contexts, function(item) item[intersect(names(item), fields)])
 }
 
 .liber_job_journal_publish <- function(path, jobs) {
@@ -62,9 +65,11 @@
   }
   # Journal first. If migration is interrupted before preferences are rewritten,
   # even an empty journal takes precedence over the old pending_jobs field.
-  preferences <- .liber_client_preferences_read(workspace)
-  if (is.null(preferences$pending_jobs)) return(list())
-  jobs <- .liber_job_records(preferences$pending_jobs, legacy = TRUE)
+  preferences <- .liber_client_preferences_read(workspace, strict = TRUE)
+  if (identical(preferences[["version"]], 10L)) {
+    .nm_stop("Pending job journal is missing. Restore it from backup.")
+  }
+  jobs <- .liber_job_records(preferences[["pending_jobs"]] %||% list())
   .liber_job_journal_publish(path, jobs)
   jobs
 }
@@ -100,4 +105,22 @@
     previous <<- current
     invisible(NULL)
   }
+}
+
+# Construct without reading reactive values. If publishing a change fails,
+# keep the live session on the same retry key as a restarted session.
+.liber_job_context_store <- function(workspace, initial, get, set,
+                                     journal = .liber_job_journal(workspace, initial)) {
+  committed <- initial
+  force(journal)
+  save <- function() {
+    contexts <- get()
+    tryCatch(journal(contexts), error = function(error) {
+      set(committed)
+      stop(error)
+    })
+    committed <<- contexts
+    invisible(NULL)
+  }
+  list(get = get, set = set, save = save)
 }

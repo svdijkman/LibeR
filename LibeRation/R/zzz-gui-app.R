@@ -465,8 +465,11 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
       } else if (isTRUE(background)) 2 else 5)
       force(operation)
     }
-    journal <- .liber_job_journal(workspace, client_settings$pending_jobs)
-    save_job_contexts <- function() journal(state$job_context)
+    job_store <- .liber_job_context_store(
+      workspace, client_settings$pending_jobs,
+      get = function() state$job_context,
+      set = function(contexts) state$job_context <- contexts
+    )
     save_client_settings <- function() {
       .liber_client_settings_write(
         workspace, selected_queue = state$queue_id,
@@ -476,11 +479,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
     }
     submission_service <- .liber_run_submission_service(
       intent_repository = .liber_submission_repository(workspace),
-      context_store = list(
-        get = function() state$job_context,
-        set = function(contexts) state$job_context <- contexts,
-        save = save_job_contexts
-      ),
+      context_store = job_store,
       notify = function(message, level) append_log(message, level)
     )
     retry_submission_intents <- function(q, queue_id = state$queue_id,
@@ -643,11 +642,7 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
     ensure_parent_version <- function() selection_service$ensure_parent()
     reconciliation_service <- .liber_run_reconciliation_service(
       run_repository = .liber_run_repository(workspace),
-      context_store = list(
-        get = function() state$job_context,
-        set = function(contexts) state$job_context <- contexts,
-        save = save_job_contexts
-      ),
+      context_store = job_store,
       notify = function(message, level) append_log(message, level),
       on_import = function(context) {
         if (identical(as.character(context$project), as.character(state$project))) {
@@ -1768,11 +1763,10 @@ liber_gui <- function(model = NULL, data = NULL, queue = NULL,
             state$hidden_jobs <- character()
           }
           if (!is.null(context)) {
-            missing_run <- !nzchar(as.character(context$run_id %||% ""))
-            if (missing_run) context <- materialize_job_result(context, q, id)
-            if (missing_run || match$migrate) {
+            context <- materialize_job_result(context, q, id)
+            if (!identical(context, match$context) || match$migrate) {
               state$job_context <- .liber_run_context_update(state$job_context, match, context)
-              save_job_contexts()
+              job_store$save()
             }
           }
           if (!is.null(context) &&

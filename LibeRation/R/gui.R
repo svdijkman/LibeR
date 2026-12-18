@@ -414,11 +414,13 @@
   )
 }
 
-.liber_client_preferences_read <- function(workspace) {
+.liber_client_preferences_read <- function(workspace, strict = FALSE) {
   path <- .liber_client_settings_path(workspace)
   if (!file.exists(path) && !file.exists(paste0(path, ".previous"))) return(NULL)
   value <- tryCatch(.nm_workspace_read(path), error = function(error) NULL)
-  if (is.list(value)) value else NULL
+  if (is.list(value) && !anyDuplicated(names(value))) return(value)
+  if (strict) .nm_stop("Cannot recover pending jobs. Restore the client settings from backup.")
+  NULL
 }
 
 .liber_client_settings_read <- function(workspace) {
@@ -497,8 +499,7 @@
                                          remotes = list(), ai = list()) {
   path <- .liber_client_settings_path(workspace)
   # Also protect a direct settings write before the first GUI read.
-  if (!file.exists(.liber_job_journal_path(workspace)) &&
-      !is.null(.liber_client_preferences_read(workspace)$pending_jobs)) {
+  if (!file.exists(.liber_job_journal_path(workspace))) {
     .liber_job_journal_read(workspace)
   }
   .nm_workspace_atomic_save(

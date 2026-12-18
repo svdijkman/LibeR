@@ -198,6 +198,9 @@ rewriting `client-settings.rds` in version 10 format. Once created, the
 journal takes precedence even when empty. Avoid running an older client
 against the same workspace during or after migration. A legacy job key
 can be upgraded only when the recorded queue and job ID both match.
+Unreadable old settings or malformed identities stop migration before
+either file is rewritten. A failed acknowledgement save retains the
+original submission key in the live session as well as on disk.
 If two sessions change the same job, reopen the workspace to load the
 latest state. If journal validation fails, restore the workspace from a
 consistent backup before retrying.

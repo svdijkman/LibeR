@@ -126,3 +126,46 @@ test_that("explicit subtraction and addition retain their original rounding", {
     expect_identical(restored$value(c(X = 2^-60), taped), c(E = 0, L = 0))
   }
 })
+
+test_that("cached constants preserve adjacent double values and branch decisions", {
+  restore <- LibeRtAD:::.ad_load_tape_cache
+  threshold <- 1 + .Machine$double.eps
+  for (optimize in c(FALSE, TRUE)) {
+    # Sixteen significant digits round this threshold to 1. Probes near the
+    # recording point cannot detect the resulting change to the strict test.
+    model <- ad_compile(
+      "Y = ifelse(X > 1.0000000000000002, expm1(X), log1p(X))",
+      at = c(X = 0.2), optimize = optimize
+    )
+    cached <- restore(model$tape_cache())
+    for (candidate in list(cached, restore(cached$tape_cache()))) {
+      for (x in c(1, threshold, threshold + .Machine$double.eps)) {
+        at <- c(X = x)
+        expect_identical(candidate$value(at), model$value(at, taped = FALSE))
+        expect_identical(candidate$gradient(at), model$gradient(at))
+        expect_identical(candidate$hessian(at), model$hessian(at))
+      }
+    }
+    linear <- ad_compile("Y = X * 0.12345678901234568", at = c(X = 1), optimize = optimize)
+    expect_identical(restore(linear$tape_cache())$gradient(c(X = 1)),
+                     linear$gradient(c(X = 1)))
+  }
+})
+
+test_that("legacy rounded derived constants are recovered from verified source", {
+  model <- ad_compile(
+    "Y = ifelse(X > (1 + 2^(-52)), X + P, X - P)",
+    at = c(X = 0.2, P = 0.25), wrt = "X"
+  )
+  model$set_dynamic(c(P = 0.5))
+  cache <- model$tape_cache()
+  expect_true(cache$exact_graph_constants)
+  cache$exact_graph_constants <- NULL
+  cache$graph_json <- sub("1.0000000000000002", "1", cache$graph_json, fixed = TRUE)
+  restored <- LibeRtAD:::.ad_load_tape_cache(cache)
+  expect_identical(restored$dynamic_values, model$dynamic_values)
+  for (x in c(1 + .Machine$double.eps, 1 + 2 * .Machine$double.eps)) {
+    expect_identical(restored$value(c(X = x)), model$value(c(X = x)))
+  }
+  expect_true(restored$tape_cache()$exact_graph_constants)
+})

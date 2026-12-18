@@ -209,6 +209,7 @@ ADModel <- R6::R6Class(
         cppad_source_commit = ad_engine_info()$cppad_source_commit,
         ir = self$ir,
         graph_json = .libertad_tape_graph_json(private$tape_ptr_),
+        exact_graph_constants = TRUE,
         domain = self$wrt,
         dynamic = self$dynamic,
         dynamic_values = original_dynamic,
@@ -408,6 +409,12 @@ ad_load_tape <- function(path) {
   }, logical(1)))
   if (!consistent) {
     .ad_stop("The cached CppAD graph is not semantically consistent with its source IR.")
+  }
+  # Older writers emitted only 16 significant digits. A folded expression
+  # such as 1 + 2^-52 can lose its final bit even when every source literal
+  # is exact and all probes agree. Rebuild verified legacy tapes from the IR.
+  if (!isTRUE(cache$exact_graph_constants)) {
+    model$record(at = probe_at, wrt = domain, outputs = range)
   }
   if (length(dynamic)) model$set_dynamic(cache$dynamic_values)
   model

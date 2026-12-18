@@ -11,6 +11,9 @@
 - Exports conditional tapes without unsupported skip instructions and checks
   graph references before restoration. Re-record affected old caches if an
   invalid reference is reported.
+- Preserves full double precision for graph constants, including branch
+  thresholds. Older compatible tapes are rebuilt from their verified source
+  on load. Save them again to enable direct graph restoration.
 - Computes Gauss-Hermite weights from orthonormal polynomials when a rule
   has weights below machine precision. This restores high-order normal
   moments and the relative accuracy of the smallest weights.

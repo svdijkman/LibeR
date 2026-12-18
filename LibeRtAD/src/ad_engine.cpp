@@ -5,12 +5,15 @@
 #include <LibeRtAD/program_r.hpp>
 #include <LibeRtAD/eigen_solver.hpp>
 #include <cppad/local/graph/json_parser.hpp>
+#include <cppad/local/graph/json_writer.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <functional>
+#include <iomanip>
+#include <locale>
 #include <map>
 #include <sstream>
 #include <string>
@@ -57,6 +60,34 @@ std::vector<double> tape_point(const TapeHandle& tape, const Rcpp::NumericVector
                static_cast<long long>(tape.domain.size()));
   }
   return numeric_vector(x);
+}
+
+// CppAD's bundled writer uses digits10 + 1 (16 significant digits), which
+// can change a threshold by one ULP and select a different branch on replay.
+// Keep its graph format and operator numbering, replacing only the numeric
+// payload of its generated constant_vec with round-trip double precision.
+std::string graph_json_exact(CppAD::ADFun<double>& fun) {
+  CppAD::cpp_graph graph;
+  fun.to_graph(graph);
+  std::string json;
+  CppAD::local::graph::json_writer(json, graph);
+  if (graph.constant_vec_size() == 0) return json;
+  const auto key = json.find("\"constant_vec\"");
+  const auto outer = json.find('[', key);
+  const auto inner = json.find('[', outer == std::string::npos ? outer : outer + 1);
+  const auto end = json.find(']', inner);
+  if (end == std::string::npos) {
+    Rcpp::stop("Unexpected CppAD constant vector format.");
+  }
+  std::ostringstream constants;
+  constants.imbue(std::locale::classic());
+  constants << std::setprecision(std::numeric_limits<double>::max_digits10);
+  for (std::size_t i = 0; i < graph.constant_vec_size(); ++i) {
+    if (i) constants << ",\n";
+    constants << graph.constant_vec_get(i);
+  }
+  json.replace(inner + 1, end - inner - 1, constants.str());
+  return json;
 }
 
 // The release-mode CppAD reader trusts its node indices. Older conditional
@@ -210,9 +241,9 @@ std::string libertad_tape_graph_json(SEXP tape_pointer) {
       tape->program, Rcpp::as<std::vector<double>>(tape.attr("export_recording_values")),
       tape->domain, tape->range, false);
     portable->fun.optimize("no_conditional_skip");
-    return portable->fun.to_json();
+    return graph_json_exact(portable->fun);
   }
-  return tape->fun.to_json();
+  return graph_json_exact(tape->fun);
 }
 
 // [[Rcpp::export(name = ".libertad_tape_from_graph_json")]]

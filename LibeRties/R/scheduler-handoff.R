@@ -22,9 +22,11 @@
 .ls_scheduler_begin <- function(job_dir, executor, legacy = FALSE) {
   .ls_with_job_lock(job_dir, function() {
     metadata <- .ls_read_meta(job_dir)
-    if (!identical(metadata$status, "queued") || .ls_scheduler_reserved(metadata)) {
-      return(NULL)
-    }
+    # A legacy compute worker can already be running without an allocation ID.
+    # Only a fresh queued job may pass through here to an actual launch.
+    eligible <- identical(metadata$status, "queued") ||
+      (legacy && identical(metadata$status, "running"))
+    if (!eligible || .ls_scheduler_reserved(metadata)) return(NULL)
     if (.ls_scheduler_has_receipt(job_dir)) {
       .ls_stop("Unexpected scheduler receipt. Automatic resubmission is disabled.")
     }
@@ -36,10 +38,12 @@
     metadata$scheduler_job_name <- .ls_scheduler_job_name(executor, metadata)
     metadata$scheduler_submitted <- if (legacy) metadata$submitted else .ls_now()
     metadata$scheduler_state <- "SUBMISSION_UNCONFIRMED"
-    metadata$error <- paste0(
-      "Scheduler acceptance unconfirmed for ", metadata$scheduler_job_name,
-      ". Automatic resubmission is disabled. Check scheduler history before reconciliation."
-    )
+    if (identical(metadata$status, "queued")) {
+      metadata$error <- paste0(
+        "Scheduler acceptance unconfirmed for ", metadata$scheduler_job_name,
+        ". Automatic resubmission is disabled. Check scheduler history before reconciliation."
+      )
+    }
     .ls_write_meta(job_dir, metadata)
     metadata
   })
@@ -106,11 +110,13 @@
 
 .ls_scheduler_recover <- function(job_dir, metadata, executor = NULL) {
   # Earlier releases wrote a wrapper before sending but no durable intent.
-  # Its presence makes both stale-claim retry and local cancellation unsafe.
-  if (!is.null(executor) && identical(metadata$status, "queued") &&
+  # A running scheduler job is already evidence of a remote worker, even
+  # after the worker has removed its claim or the wrapper is unavailable.
+  if (!is.null(executor) &&
       !.ls_scheduler_reserved(metadata) &&
       (metadata$executor %||% "") %in% c("slurm", "grid_engine") &&
-      file.exists(file.path(job_dir, "scheduler-job.sh"))) {
+      (identical(metadata$status, "running") ||
+       (identical(metadata$status, "queued") && file.exists(file.path(job_dir, "scheduler-job.sh"))))) {
     metadata <- .ls_scheduler_begin(job_dir, executor, legacy = TRUE) %||% .ls_read_meta(job_dir)
   }
   if (!.ls_scheduler_pending(metadata) || !.ls_scheduler_has_receipt(job_dir)) {

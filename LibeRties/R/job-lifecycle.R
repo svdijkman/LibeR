@@ -25,7 +25,10 @@
     if (!identical(updates$status, rule$to)) {
       .ls_stop("Lifecycle event has an invalid target status: ", event, ".")
     }
-    .ls_update_meta(job_dir, updates, allowed_status = rule$from, scheduler_id = scheduler_id)
+    # Only the invocation that changes queued to running owns execution.
+    # Return NULL to a losing worker even if the job is now running.
+    .ls_update_meta(job_dir, updates, allowed_status = rule$from,
+                    scheduler_id = scheduler_id, require_change = event == "worker_start")
   }
   list(
     transition = transition,

@@ -348,9 +348,10 @@ LibeRQueue <- R6::R6Class(
         key <- paste(jobs$user[[i]], jobs$id[[i]], sep = "::")
         if (exists(key, envir = self$processes, inherits = FALSE)) next
         job_dir <- .ls_job_dir(self$root, jobs$user[[i]], jobs$id[[i]])
-        metadata <- .ls_read_meta(job_dir)
-        # A compute node's PID must never be treated as a local worker PID.
-        if (.ls_scheduler_pending(metadata)) next
+        # Legacy workers can be running without a claim, receipt or scheduler
+        # ID. Recover before interpreting a compute node's PID as a local PID.
+        metadata <- .ls_scheduler_recover(job_dir, .ls_read_meta(job_dir), self$executor)
+        if (!identical(metadata$status, "running") || .ls_scheduler_pending(metadata)) next
         runtime <- .ls_executor_runtime(self$executor)
         recovery_issue <- runtime$recovery_issue(metadata)
         if (!is.null(recovery_issue)) {

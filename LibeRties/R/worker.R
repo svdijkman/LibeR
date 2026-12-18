@@ -1,21 +1,23 @@
 .ls_run_job <- function(job_dir) {
   on.exit(.ls_job_lifecycle(job_dir)$release_claim(), add = TRUE)
   metadata <- .ls_read_meta(job_dir)
-  if (identical(metadata$status, "cancelled")) return(invisible(NULL))
+  if (!identical(metadata$status, "queued")) return(invisible(NULL))
   payload <- .ls_payload_path(job_dir)
   if (!.ls_digest_matches(payload, metadata, "payload")) {
-    .ls_job_lifecycle(job_dir)$transition("fail_active", list(
+    .ls_job_lifecycle(job_dir)$transition("launch_failure", list(
       status = "failed", finished = .ls_now(),
       error = "Payload checksum mismatch before worker execution."
     ))
     return(invisible(NULL))
   }
-  .ls_job_lifecycle(job_dir)$transition("worker_start", list(
+  started <- .ls_job_lifecycle(job_dir)$transition("worker_start", list(
     status = "running", started = .ls_now(), pid = Sys.getpid(),
     pid_started = tryCatch(ps::ps_create_time(ps::ps_handle()), error = function(e) NA_real_),
     error = ""
   ))
-  if (!identical(.ls_read_meta(job_dir)$status, "running")) return(invisible(NULL))
+  if (is.null(started) || !identical(.ls_read_meta(job_dir)$status, "running")) {
+    return(invisible(NULL))
+  }
   .ls_job_lifecycle(job_dir)$release_claim()
   result <- tryCatch({
     job <- .ls_read_rds(payload)

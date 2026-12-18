@@ -131,6 +131,56 @@ test_that("old scheduler wrappers prevent unsafe stale-claim retries", {
   expect_identical(f$log$sent, 0L)
 })
 
+test_that("a legacy worker starting before acknowledgement keeps its allocation", {
+  f <- .handoff_fixture()
+  on.exit(unlink(f$root, recursive = TRUE), add = TRUE)
+  writeLines("old scheduler wrapper", file.path(f$path, "scheduler-job.sh"))
+  # Older workers cleared .claimed as soon as they published their remote PID.
+  started <- LibeRties:::.ls_now()
+  LibeRties:::.ls_update_meta(f$path, list(
+    status = "running", started = started, pid = 123L, pid_started = 1
+  ))
+  local_mocked_bindings(
+    .ls_scheduler_run = f$run, .ls_pid_matches = function(...) FALSE,
+    .package = "LibeRties"
+  )
+  queue <- f$reopen()
+  queue$poll(start = FALSE)
+  after <- queue$status(f$id)
+  expect_identical(after$status, "running")
+  expect_identical(after$scheduler_state, "SUBMISSION_UNCONFIRMED")
+  expect_identical(after$started, started)
+  expect_identical(after$pid, 123L)
+  queue$submit(f$job, idempotency_key = "another-request")
+  expect_identical(f$log$sent, 0L)
+  expect_error(ls_reconcile_scheduler_submission(queue, f$id, confirmed_absent = TRUE),
+               "contradicts")
+  verified <- ls_reconcile_scheduler_submission(queue, f$id, "723")
+  expect_identical(verified$status, "running")
+  expect_identical(verified$error, "")
+  expect_true(queue$cancel(f$id))
+  expect_identical(f$log$cancelled, "723")
+})
+
+test_that("cancelling a legacy remote worker before polling never uses a local PID", {
+  f <- .handoff_fixture("grid_engine")
+  on.exit(unlink(f$root, recursive = TRUE), add = TRUE)
+  writeLines("old scheduler wrapper", file.path(f$path, "scheduler-job.sh"))
+  LibeRties:::.ls_update_meta(f$path, list(
+    status = "running", started = LibeRties:::.ls_now(), pid = 123L, pid_started = 1
+  ))
+  local_mocked_bindings(
+    .ls_scheduler_run = f$run,
+    .ls_pid_matches = function(...) stop("unexpected local PID lookup"),
+    .package = "LibeRties"
+  )
+  expect_error(f$reopen()$cancel(f$id), "unconfirmed")
+  expect_identical(f$queue$status(f$id)$status, "running")
+  expect_identical(f$queue$status(f$id)$scheduler_state, "SUBMISSION_UNCONFIRMED")
+  expect_length(f$log$cancelled, 0)
+  expect_identical(f$log$sent, 0L)
+})
+
 test_that("loss before the receipt holds capacity until a verified operator decision", {
   f <- .handoff_fixture("grid_engine")
   on.exit(unlink(f$root, recursive = TRUE), add = TRUE)
